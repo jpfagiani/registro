@@ -79,11 +79,9 @@ def details():
 def configure_network(device, interface, gateway, dns):
     if os.environ.get("SSH_CONNECTION") or os.environ.get("SSH_TTY"):
         raise ValueError("Para alterar a configuração da placa, use o console do Debian.")
-    if not shutil.which("nmcli"):
-        raise ValueError("Configure IP, máscara e DNS no gerenciador de rede do Debian e execute novamente. A configuração automática requer NetworkManager.")
-    profile = next((line.split(":", 1)[0] for line in run("nmcli", "-t", "-f", "UUID,DEVICE", "connection", "show", "--active").splitlines() if line.split(":", 1)[-1] == device), "")
-    if not profile or profile == "--":
-        raise ValueError("A placa precisa ter um perfil ativo no NetworkManager.")
+    profile = next((line.split(":", 1)[0] for line in run("nmcli", "-t", "-f", "UUID,DEVICE", "connection", "show", "--active").splitlines() if line.split(":", 1)[-1] == device), "") if shutil.which("nmcli") else ""
+    if not profile:
+        return configure_ifupdown(device, interface, gateway, dns)
     if ask(f"Aplicar endereço fixo {interface} em {device}? Digite SIM") != "SIM":
         raise ValueError("Alteração de rede cancelada.")
     name = "painel-lan-" + uuid.uuid4().hex[:12]
@@ -106,6 +104,73 @@ def configure_network(device, interface, gateway, dns):
     except BaseException:
         subprocess.run(["nmcli", "--wait", "30", "connection", "up", "uuid", profile, "ifname", device], check=False)
         subprocess.run(["nmcli", "connection", "delete", "id", name], check=False)
+        raise
+
+
+def ifupdown_config(original, device, interface, gateway, dns):
+    lines = original.splitlines(keepends=True)
+    pattern = re.compile(r"^\s*iface\s+" + re.escape(device) + r"\s+inet\s+(?:dhcp|static)\s*(?:#.*)?$")
+    matches = [i for i, line in enumerate(lines) if pattern.fullmatch(line.strip())]
+    if len(matches) != 1:
+        raise ValueError("A placa precisa ter uma única seção IPv4 DHCP ou estática em /etc/network/interfaces.")
+    start = matches[0]
+    end = start + 1
+    directive = re.compile(r"\s*(?:iface|auto|allow-\S+|source|source-directory|mapping)(?:\s|$)")
+    while end < len(lines) and not directive.match(lines[end]):
+        end += 1
+    settings = [f"iface {device} inet static\n", f"    address {interface.ip}\n",
+                f"    netmask {interface.network.netmask}\n"]
+    if gateway:
+        settings.append(f"    gateway {gateway}\n")
+    if dns:
+        settings.append("    dns-nameservers " + " ".join(dns) + "\n")
+    changed = {"address", "netmask", "gateway", "broadcast"}
+    if dns:
+        changed.add("dns-nameservers")
+    stale = re.compile(r"\s*(?:" + "|".join(sorted(changed)) + r")(?:\s|$)")
+    kept = [line for line in lines[start + 1:end] if not stale.match(line)]
+    return "".join(lines[:start] + settings + kept + lines[end:])
+
+
+def configure_ifupdown(device, interface, gateway, dns):
+    if not all(shutil.which(command) for command in ("ifquery", "ifup", "ifdown")):
+        raise ValueError("Configure a placa no gerenciador de rede ativo e execute novamente. O assistente suporta NetworkManager e ifupdown.")
+    config = Path("/etc/network/interfaces")
+    if config.is_symlink() or not config.is_file():
+        raise ValueError("A configuração principal do ifupdown não é um arquivo comum.")
+    run("ifquery", device)
+    original = config.read_text()
+    updated = ifupdown_config(original, device, interface, gateway, dns)
+    resolver = Path("/etc/resolv.conf")
+    resolved = bool(dns) and not Path("/etc/network/if-up.d/000resolvconf").is_file()
+    if resolved and (resolver.is_symlink() or not resolver.is_file()):
+        raise ValueError("O DNS é gerenciado por outro serviço. Configure o DNS nesse serviço e deixe o campo DNS em branco aqui.")
+    original_dns = resolver.read_text() if resolved else ""
+    updated_dns = "".join(f"nameserver {value}\n" for value in dns)
+    updated_dns += "".join(line for line in original_dns.splitlines(keepends=True)
+                           if not re.match(r"\s*nameserver\s", line))
+    if ask(f"Aplicar endereço fixo {interface} em {device} pelo ifupdown? Digite SIM") != "SIM":
+        raise ValueError("Alteração de rede cancelada.")
+    saved = Path(tempfile.mkdtemp(prefix="painel-rede.", dir="/var/backups"))
+    shutil.copy2(config, saved / "interfaces")
+    if resolved:
+        shutil.copy2(resolver, saved / "resolv.conf")
+    print(f"Configuração anterior da rede: {saved}", flush=True)
+    try:
+        run("ifdown", device)
+        config.write_text(updated)
+        run("ifup", device)
+        addresses = json.loads(run("ip", "-j", "-4", "addr", "show", "dev", device))[0]["addr_info"]
+        if not any(row["local"] == str(interface.ip) and row["prefixlen"] == interface.network.prefixlen for row in addresses):
+            raise ValueError("O IP solicitado não ficou ativo na interface.")
+        if resolved:
+            resolver.write_text(updated_dns)
+    except BaseException:
+        subprocess.run(["ifdown", device], check=False)
+        shutil.copy2(saved / "interfaces", config)
+        subprocess.run(["ifup", device], check=False)
+        if resolved:
+            shutil.copy2(saved / "resolv.conf", resolver)
         raise
 
 
