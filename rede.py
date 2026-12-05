@@ -32,10 +32,18 @@ def details():
         addresses = ", ".join(f"{addr['local']}/{addr['prefixlen']}" for addr in item.get("addr_info", [])
                               if addr["scope"] == "global")
         print(f"{index}. {item['ifname']} — {addresses or 'sem IPv4'}")
-    choice = int(ask("Número da interface", "1"))
-    if not 1 <= choice <= len(devices):
-        raise ValueError("Interface inválida.")
-    device = devices[choice - 1]
+    if len(devices) == 1:
+        device = devices[0]
+    else:
+        while True:
+            selected = ask("Escolha a placa pelo número da lista (ex.: 1)", "1")
+            if selected.isascii() and selected.isdecimal() and len(selected) <= len(str(len(devices))):
+                choice = int(selected)
+                if 1 <= choice <= len(devices):
+                    device = devices[choice - 1]
+                    break
+            print("Digite o número da placa. O IP será solicitado na próxima etapa.")
+    print(f"Placa selecionada: {device['ifname']}")
     current = [addr for addr in device.get("addr_info", []) if addr["scope"] == "global"]
     address = ip.IPv4Address(ask("IP do servidor", current[0]["local"] if current else ""))
     original = next((addr for addr in current if addr["local"] == str(address)), None)
@@ -45,6 +53,16 @@ def details():
         raise ValueError("Use um IPv4 da rede local.")
     if interface.network.prefixlen < 31 and address in (interface.network.network_address, interface.network.broadcast_address):
         raise ValueError("O endereço precisa identificar o servidor, não a rede ou o broadcast.")
+    routes = ip_routes(device["ifname"])
+    current_gateway = routes[0]["gateway"] if routes else ""
+    default_gateway = current_gateway if current_gateway and ip.IPv4Address(current_gateway) in interface.network else ""
+    gateway = ask("Gateway IPv4 (Enter usa o atual, se estiver na mesma rede)", default_gateway)
+    if gateway:
+        router = ip.IPv4Address(gateway)
+        if (router not in interface.network or router == interface.ip
+                or (interface.network.prefixlen < 31 and router in
+                    (interface.network.network_address, interface.network.broadcast_address))):
+            raise ValueError("Use o IP do roteador na mesma rede, diferente do IP do servidor.")
     dns = [str(ip.IPv4Address(value)) for value in re.split(r"[ ,]+", ask("DNS IPv4 (separe por espaço; Enter mantém o atual)")) if value]
     port = int(ask("Porta HTTPS", "8091"))
     if not 1024 <= port <= 65535 or port in (8080, 8189, 8443):
@@ -53,12 +71,12 @@ def details():
     same_site = f"    listen {address}:{port} ssl;" in existing and LINK.is_symlink() and LINK.resolve() == SITE
     if run("ss", "-H", "-ltn", "sport", "=", f":{port}") and not same_site:
         raise ValueError(f"A porta {port} já está em uso. Escolha outra.")
-    if not original or original["prefixlen"] != interface.network.prefixlen or dns:
-        configure_network(device["ifname"], interface, dns)
+    if not original or original["prefixlen"] != interface.network.prefixlen or dns or gateway != current_gateway:
+        configure_network(device["ifname"], interface, gateway, dns)
     return interface, port
 
 
-def configure_network(device, interface, dns):
+def configure_network(device, interface, gateway, dns):
     if os.environ.get("SSH_CONNECTION") or os.environ.get("SSH_TTY"):
         raise ValueError("Para alterar a configuração da placa, use o console do Debian.")
     if not shutil.which("nmcli"):
@@ -66,12 +84,6 @@ def configure_network(device, interface, dns):
     profile = next((line.split(":", 1)[0] for line in run("nmcli", "-t", "-f", "UUID,DEVICE", "connection", "show", "--active").splitlines() if line.split(":", 1)[-1] == device), "")
     if not profile or profile == "--":
         raise ValueError("A placa precisa ter um perfil ativo no NetworkManager.")
-    routes = ip_routes(device)
-    gateway = ask("Gateway IPv4", routes[0]["gateway"] if routes else "")
-    if gateway:
-        router = ip.IPv4Address(gateway)
-        if router not in interface.network or router == interface.ip:
-            raise ValueError("O gateway precisa estar na mesma rede do IP do servidor.")
     if ask(f"Aplicar endereço fixo {interface} em {device}? Digite SIM") != "SIM":
         raise ValueError("Alteração de rede cancelada.")
     name = "painel-lan-" + uuid.uuid4().hex[:12]
