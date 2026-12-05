@@ -1,0 +1,10 @@
+[Unit]
+Description=Backup diário do Painel de Registros
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=20min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

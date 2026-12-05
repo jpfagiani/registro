@@ -1,0 +1,22 @@
+[Unit]
+Description=Painel de Registros
+After=network.target
+
+[Service]
+Type=simple
+User=painel-registros
+Group=painel-registros
+WorkingDirectory=/opt/painel-registros
+StateDirectory=painel-registros
+StateDirectoryMode=0700
+Environment=PYTHONDONTWRITEBYTECODE=1
+UMask=0077
+ExecStart=/usr/bin/gunicorn --bind 127.0.0.1:8189 --workers 2 --timeout 60 app:app
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

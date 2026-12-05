@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel de registros</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6efdf;color:#1f1a13;font:16px system-ui,sans-serif}header{background:#1f1a12;color:white;padding:20px max(5vw,20px);display:flex;justify-content:space-between;align-items:center;gap:16px}header strong{letter-spacing:.06em}header span{font-size:14px;color:#ece0c5}main{width:min(1440px,90%);margin:48px auto}h1{font-size:clamp(32px,5vw,48px);letter-spacing:-.045em;margin:0}h2{margin:0;font-size:20px}p{color:#584424}.intro,.toolbar,.summary,.actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.intro,.summary{justify-content:space-between}.intro{margin-bottom:24px}.panel{background:white;border:1px solid #e7d7b5;border-radius:16px;overflow:hidden;box-shadow:0 8px 26px #1f1a120b}.toolbar,.summary{padding:18px 22px}.toolbar{background:#f7f9fc;align-items:end;border-bottom:1px solid #e7d7b5}.toolbar label:first-child{flex:1;min-width:min(100%,240px)}label{display:grid;gap:6px;font-size:14px;font-weight:650}input,select,textarea,button{font:inherit;border-radius:8px;padding:10px 12px;border:1px solid #c5a66a;background:white;color:inherit;min-width:0}button{cursor:pointer;font-weight:650;font-size:14px}button:hover{background:#f5eddb}.primary{background:#5a4525;color:white;border-color:#5a4525}.primary:hover{background:#453620}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;min-width:920px}th{background:#f5eddb;color:#43351f;font-size:14px}th,td{padding:15px;border-top:1px solid #ece0c5;vertical-align:middle}tbody tr:hover{background:#fcf9f2}.person{display:flex;align-items:center;gap:12px;font-weight:700}.avatar{display:grid;place-items:center;background:#f3ead7;color:#4b3a21;border-radius:10px;width:38px;height:38px;flex:none;font-size:13px}.tag{background:#f6f0e0;padding:5px 9px;border-radius:6px;white-space:nowrap;font-size:14px}.muted{font-size:14px;color:#664f28}.empty{text-align:center;padding:40px}dialog{width:min(620px,92vw);border:1px solid #e7d7b5;border-radius:16px;padding:24px;color:inherit}dialog::backdrop{background:#1f1a1288}.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:20px 0}.wide{grid-column:1/-1}pre{white-space:pre-wrap;font:inherit;color:#43351f}.status{min-height:1.4em}@media(max-width:520px){main{margin:24px auto}.fields{grid-template-columns:1fr}}@media print{header,.toolbar,.actions,td button,.status{display:none!important}main{width:100%;margin:0}table{min-width:0}th,td{padding:5px}.panel{box-shadow:none}}
+.person button{padding:0;border:0;color:#5a4525;background:none;text-align:left;font:inherit}.person button:hover{text-decoration:underline}#profile{width:min(740px,92vw)}.profile-heading{display:flex;gap:14px;align-items:center}.profile-heading .avatar{width:56px;height:56px;font-size:18px}.fact,.incident{background:#f6f0e0;border-radius:8px;padding:13px;overflow-wrap:anywhere}.fact dt{font-size:14px;font-weight:700;color:#584424}.fact dd{margin:4px 0 0;white-space:pre-wrap}.incident{border-left:4px solid #695129;margin:8px 0;white-space:pre-wrap}.incident-list{padding:0;list-style:none}
+[hidden]{display:none!important}.brand{border:0;background:none;color:inherit;padding:0;letter-spacing:.06em;text-align:left}.brand:hover{background:none;text-decoration:underline}.home{width:min(850px,100%);margin:clamp(28px,8vh,100px) auto}.home h1{font-size:clamp(35px,6vw,58px)}.home-heading{display:flex;justify-content:space-between;align-items:start;gap:20px;flex-wrap:wrap}.home-heading p{margin:12px 0 26px}.search-box{padding:clamp(16px,4vw,28px)}.search-line{display:flex;gap:10px;margin-top:9px}.search-line input{flex:1;min-width:0;padding:13px 14px}.search-line button{padding-inline:24px}.examples{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:16px}.examples button{padding:5px 9px;background:#f8f2e4;border-color:#e7d7b5;color:#493920}.feedback{margin:24px 0 12px}.result-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}.result-list button{width:100%;display:flex;align-items:center;gap:12px;padding:13px 15px;text-align:left;border-color:#e7d7b5}.result-label{display:grid;gap:3px;flex:1}.result-open{color:#5a4525}@media(max-width:520px){.search-line button{padding-inline:12px}.result-open{display:none}}@media print{#home{display:none!important}}
+.home-tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.home-tools button{min-height:42px}.report{display:none}.report h1{font-size:24pt}.report h2{font-size:13pt;margin:0 0 4pt}.report h3{font-size:10pt;margin:8pt 0 2pt}.report p{margin:2pt 0;color:#32281a;white-space:pre-wrap;overflow-wrap:anywhere}.report article{border-top:1px solid #d6bd8b;padding:10pt 0;margin-top:7pt}.report article h2{break-after:avoid}.report p{orphans:3;widows:3}@media print{body.printing-report{background:white;color:#1f1a13;font:10pt system-ui,sans-serif}body.printing-report > :not(#report){display:none!important}body.printing-report #report{display:block}}@page{margin:16mm}
+/* Visual system */
+:root{--ink:#1a1610;--muted:#584424;--paper:#f2f6f4;--line:#e5d4b0;--link:#33291a;--deep:#16130f;--accent:#dfc99d;--white:#fff}
+body{background:var(--paper);color:var(--ink);font-family:"Segoe UI",system-ui,sans-serif}
+body>header{height:68px;padding:0 max(calc((100% - 1200px)/2),5vw);background:#fff;color:var(--deep);border-bottom:1px solid var(--line)}
+header .brand{display:inline-flex;gap:11px;align-items:center;font-size:15px;font-weight:750;letter-spacing:-.015em}
+header .brand-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--deep);color:var(--accent);font-size:20px}
+header .environment{padding:6px 10px;border:1px solid var(--line);border-radius:100px;color:#473820;font-size:12px;font-weight:650;white-space:nowrap}
+main{width:min(1200px,90%);margin:34px auto 60px}.home{width:100%;margin:0}
+.hero{padding:clamp(24px,5vw,66px);border-radius:28px;background:radial-gradient(ellipse at 100% 20%,#3f321e,transparent 47%),linear-gradient(115deg,#16120d,#241e14);position:relative;overflow:hidden;color:white;isolation:isolate}
+.hero::after{content:"";position:absolute;z-index:-1;inset:0 0 0 55%;background:repeating-radial-gradient(ellipse at 100% 4%,transparent 0 27px,#d3b8852d 28px 29px,transparent 30px 46px);mask-image:linear-gradient(100deg,transparent,#000 60%);pointer-events:none}
+.home-heading{align-items:center;margin-bottom:25px}.home h1{font-size:clamp(36px,6vw,67px);line-height:1.02;font-weight:740;letter-spacing:-.06em}.home-heading p{color:#e9dabb;margin:12px 0 0;font-size:clamp(15px,2vw,18px)}
+#go-table{background:#ffffff13;border-color:#e5d3af67;color:white}#go-table:hover{background:#ffffff28}
+.search-box{max-width:760px;padding:16px 18px;background:#fff;border:0;box-shadow:0 10px 32px #0f0d0933;border-radius:17px;color:var(--ink);overflow:visible}
+.search-box label{color:var(--ink)}.search-line input{background:#f4f8f6;padding-left:42px;width:100%;min-height:47px}.search-input-wrap{position:relative;flex:1;min-width:0}.search-symbol{position:absolute;pointer-events:none;width:14px;height:14px;border:2px solid #654d27;border-radius:50%;left:15px;top:14px}.search-symbol::after{content:"";position:absolute;left:9px;top:10px;width:7px;height:2px;background:#654d27;transform:rotate(45deg);transform-origin:left center;border-radius:1px}
+.search-line .primary{min-width:105px}.examples{margin-top:12px}.examples button{border-color:var(--line);color:var(--link);background:#f6f0e0}
+.home-tools{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0 0}.home-tools button{display:flex;align-items:center;gap:12px;text-align:left;padding:15px 13px;background:white;border:1px solid var(--line);color:var(--ink);border-radius:15px;min-width:0}.home-tools button:hover{border-color:var(--link);background:#f4faf7}.home-tools .primary{background:#f0e6cf;color:#1f1a13;border-color:#d4ba87}.action-icon{display:grid;place-items:center;width:34px;height:34px;flex:none;border-radius:10px;background:#f3ebd8;color:var(--link);font-size:18px;font-weight:650}.home-tools .primary .action-icon{background:var(--link);color:white}.action-title{font-size:14px;font-weight:700}
+.panel,dialog{border-color:var(--line);box-shadow:0 8px 28px #1d18110b}.panel{border-radius:17px}.toolbar{background:#f3ebd8;border-color:var(--line)}th{background:#f3ead6;color:#342a1b}th,td{border-color:var(--line)}tbody tr:hover,.result-list button:hover{background:#f7f1e2}
+button,input,select,textarea{border-color:#ccb078;border-radius:10px}button:hover{background:#f5eedd}button.primary{background:var(--link);border-color:var(--link);color:white}button.primary:hover{background:#261f15}button:disabled{opacity:.5;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.table-wrap:focus-visible{outline:3px solid #5b4625;outline-offset:2px}
+.muted,p{color:var(--muted)}.avatar,.tag{background:#f1e7d1;color:#342a1b}.person button,.result-open{color:var(--link)}.result-list button{border-color:var(--line);border-radius:12px}.feedback{color:var(--ink);font-weight:650}
+#management>.intro{margin-top:19px}#management h1{font-size:clamp(30px,4vw,44px)}
+dialog{padding:clamp(18px,4vw,30px);border-radius:22px;max-height:88vh}dialog::backdrop{background:#15110ca8}dialog h2{font-size:25px;letter-spacing:-.03em}.profile-heading{padding:18px;background:#f2e9d5;border-radius:15px}.profile-heading .avatar{background:var(--deep);color:var(--accent);border-radius:13px}.fact,.incident{background:#f0f6f2;border-radius:12px}.fact dt{color:#4a3a21}.incident{border-left-color:var(--link)}#detail-back{margin-top:12px}#error:empty{display:none}#error{color:#9b2b36}input[readonly]{background:#edf3ef;color:#5a4625}
+@media(max-width:760px){.home-tools{grid-template-columns:repeat(2,minmax(0,1fr))}.hero{border-radius:22px}.hero::after{inset-inline-start:34%}}
+@media(max-width:420px){body>header{height:60px}.home-tools{gap:8px}.home-tools button{gap:7px;padding:10px 7px}.action-icon{width:28px;height:28px}.search-line .primary{min-width:0}.search-box{padding:12px}.home-heading{gap:14px}}
+/* Sign-in */
+.login-screen{min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:34px 20px;background:radial-gradient(ellipse at 50% 15%,#302619 0%,transparent 44%),linear-gradient(145deg,#252626,#151818);color:#fff}
+.login-shell{width:min(100%,428px);text-align:center}
+.login-shell h1{font-size:clamp(30px,7vw,42px);line-height:1.05;letter-spacing:-.045em}
+.login-subtitle{margin:10px 0 24px;color:#e3d0aa}
+.login-card{color:#1e1912;background:#fffdfa;border:1px solid #ffffff90;border-radius:20px;padding:clamp(20px,5vw,30px);text-align:left;box-shadow:0 24px 70px #0006}
+.login-card label{margin:0 0 15px}.login-card input{min-height:45px;width:100%;border-color:#cdb179;background:#fff}.login-card input:focus-visible,.login-card button:focus-visible{outline-color:#594524}
+.login-password{display:flex;align-items:center;gap:6px}.login-password input{flex:1}.login-password button{height:45px;background:#f5eedd;border-color:#d2b884;padding-inline:11px;min-width:77px}
+.login-submit{width:100%;background:#a68549;border-color:#a68549;color:#110e0a;font-weight:750;min-height:45px}.login-submit:hover{background:#d4ba87}
+.login-hint{margin:14px 0 0;padding:10px 12px;background:#f3ebd8;border-radius:9px;color:#41331f;font-size:13px}
+.login-error{color:#9b2634;font-size:14px;margin:0 0 10px}.login-error:empty{display:none}
+.login-screen[hidden]{display:none!important}.header-actions{display:flex;gap:8px;align-items:center}.header-actions button{padding:6px 9px}
+@media(max-width:400px){.header-actions .environment{display:none}}
+@media print{.login-screen{display:none!important}}
+/* Shared theme and proportions */
+:root{--ink:#211c15;--muted:#615546;--paper:#f4f0e7;--line:#ddd1b8;--link:#765515;--deep:#16130f;--accent:#d4aa55;--accent-hover:#e5bf72;--white:#fffcf5;--radius:16px;--surface-radius:24px}
+body,body>header,dialog{color:var(--ink)}
+body>header,.panel,dialog,.home-tools button,.result-list button{background:var(--white);border-color:var(--line)}
+header .brand-mark{background:var(--accent);color:#1d1811}
+header .brand-mark{width:36px;height:36px}
+.hero,.login-screen{background:radial-gradient(ellipse at 100% 10%,#40321e 0%,transparent 49%),linear-gradient(115deg,#16130f,#271f15 78%,#2b2317)}
+.hero{border-radius:var(--surface-radius)}
+.login-screen{position:relative;isolation:isolate;background:#0d0b08}
+.login-screen::before{content:"";position:absolute;z-index:-1;inset:0;background:repeating-radial-gradient(ellipse at 50% 0%,transparent 0 26px,#d3b88525 27px 28px,transparent 29px 48px);mask-image:linear-gradient(#000,transparent 85%);pointer-events:none}
+.login-subtitle{color:#ede1c8}
+.search-box,.panel,.home-tools button,.result-list button,.profile-heading{border-radius:var(--radius)}
+.login-card,dialog{border-radius:var(--surface-radius);background:var(--white);border-color:var(--line)}
+button,input,select,textarea{min-height:42px}
+button.primary,.login-submit,.home-tools button.primary{color:#19150f;background:var(--accent);border-color:#a38145}
+button.primary:hover,.login-submit:hover,.home-tools button.primary:hover{background:var(--accent-hover)}
+.home-tools button.primary .action-icon{color:#2a2217;background:#f2e9d5}
+.home-tools button .action-icon,.avatar,.tag,.fact,.incident{background:#f3ead6;color:#342a1b}
+.profile-heading .avatar{background:var(--deep);color:var(--accent)}
+.home-tools button{justify-content:flex-start;align-items:center;min-height:64px}
+.search-line input,.search-line button,.login-card input,.login-password button,.login-submit{min-height:46px}
+.examples button,header .brand,.header-actions button,.person button{min-height:0}
+.login-card label{margin:0 0 7px;color:var(--ink);font-weight:650}
+.login-card label[for="login-password"]{margin-top:16px}
+.login-card input,.search-line input{background:#fffaf0;border-color:#ccb078}
+.login-password{display:grid;grid-template-columns:minmax(0,1fr) 80px;gap:8px}
+.login-password button,.login-hint{background:#f3ebd8;border-color:var(--line);color:#43351f}
+.login-card input:focus-visible,.login-card button:focus-visible{outline-color:#5b4625}
+.login-submit{margin-top:16px}
+.login-hint{margin-top:16px}
+dialog .fields{gap:12px}
+#profile-fields .fact{padding:14px 16px;margin:0}
+#profile .actions,#editor .actions,#import-dialog .actions{gap:8px}
+#editor .actions,#profile .actions,#import-dialog .actions:last-child{padding-top:14px;border-top:1px solid var(--line)}
+#profile .actions form,#editor .actions #cancel{margin-inline-start:auto}
+@media(max-width:520px){.hero,dialog,.login-card{border-radius:18px}#profile .actions form,#editor .actions #cancel{margin-inline-start:0}}
+@media print{body.printing-report{background:#fff;color:#1a1610}.report p{color:#302719}.report article{border-top-color:#d1b681}}
+.table-status{margin:0 0 16px;padding:12px 16px;border:1px solid #d2b884;border-radius:12px;background:#f1e7d1;color:#32281a;font-weight:650}
+/* Compact record table */
+.table-wrap{max-height:min(66vh,720px);overflow:auto;scrollbar-gutter:stable}
+.table-wrap table{table-layout:fixed;border-collapse:separate;border-spacing:0;min-width:980px}
+.table-wrap th{position:sticky;top:0;z-index:1;background:#f0e6d0;text-align:left;font-size:13px;line-height:1.25}
+.table-wrap th,.table-wrap td{padding:10px 11px;overflow-wrap:anywhere}
+.table-wrap td{font-size:14px;line-height:1.35}
+.table-wrap tbody tr:nth-child(even){background:#f7f1e5}
+.table-wrap tbody tr:hover,.table-wrap tbody tr:focus-within{background:#f5eedd}
+.table-wrap .person{gap:8px;min-width:0}
+.table-wrap .avatar{width:29px;height:29px;font-size:11px;border-radius:8px}
+.table-wrap .person button,.table-wrap .tag{min-width:0;white-space:normal}
+.table-wrap .person button{flex:1}
+.table-wrap .tag{display:inline-block;max-width:100%;font-size:12px}
+.table-wrap .row-action{padding:5px 7px;min-height:30px;max-width:100%;font-size:12px}
+.cell-preview{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:pre-line;overflow-wrap:anywhere}
+.row-link,.fact a{color:var(--link);font-weight:650;text-underline-offset:3px}
+.toolbar select{max-width:100%;width:min(180px,100%)}
+@media(max-width:700px){.table-wrap{max-height:62vh}.toolbar select{width:100%}}
+@media print{.table-wrap{max-height:none;overflow:visible}.table-wrap table{min-width:0}.table-wrap th{position:static}}
+
+.profile-heading .profile-photo{width:82px;height:90px;object-fit:cover;border-radius:12px;border:2px solid var(--white)}
+.photo-area{margin-top:22px;padding-top:16px;border-top:1px solid var(--line)}
+.photo-area h3{margin:0;font-size:17px}.photo-area h4{margin:16px 0 8px}
+.photo-tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.photo-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:10px}
+.photo-card{margin:0;background:#f3ead6;border-radius:12px;overflow:hidden}
+.photo-card a{display:block}.photo-card img{display:block;width:100%;height:130px;object-fit:cover}
+.photo-card figcaption{padding:10px;overflow-wrap:anywhere;white-space:pre-wrap;font-size:14px}
+.photo-card small{display:block;color:var(--muted);margin-top:4px}
+#photo-form input[type=file]{max-width:100%}
+
+.photo-slot{display:grid;justify-items:center;gap:6px;flex:none;width:108px}
+.profile-heading .profile-photo,.photo-placeholder{width:96px;height:106px;border-radius:12px}
+.photo-placeholder{display:grid;place-items:center;border:1px dashed #a48346;background:#f5faf7;color:#534023;font-size:13px}
+#main-photo-button,.photo-category-button{min-height:30px;padding:5px 8px;font-size:12px}
+.photo-category-header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:14px 0 5px}
+.photo-category-header h4{margin:0}
+/* Paleta do brasão */
+:root{--header:#17130e;--gold-line:#9f7935;--focus:#8b631c;--danger:#9b2634}
+body>header{background:var(--header);border-bottom:2px solid var(--gold-line);color:var(--white)}
+header .brand{color:var(--white)}
+header .environment{color:#eed6a4;border-color:#6d562d}
+.header-actions button{background:#2d2416;color:var(--white);border-color:#6d562d}
+.header-actions button:hover{background:#44351f}
+.hero{background:radial-gradient(ellipse at 100% 12%,#5a421c 0%,transparent 55%),linear-gradient(115deg,#17130e,#342919)}
+.login-emblem{display:block;width:clamp(120px,33vw,172px);height:auto;margin:0 auto 18px;clip-path:inset(0 1% 0 0 round 14px)}
+.login-shell h1,.hero h1{color:var(--white)}
+.login-subtitle,.home-heading p{color:#f0dfbe}
+.login-card{border-color:#cfb581}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.table-wrap:focus-visible,
+.login-card input:focus-visible,.login-card button:focus-visible{outline-color:var(--focus)}
+#panel-header :focus-visible,#go-table:focus-visible{outline-color:#f1cf87}
+#users-status,#profile-status,#photos-status,#import-message{color:var(--muted)}
+#error,#photo-error,.login-error{color:var(--danger)}
+.report p{color:var(--ink)}
+@media print{body.printing-report{color:#211c15}.report article{border-top-color:#b5aa96}}
+</style>
+</head>
+<body>
+<section id="login-screen" class="login-screen" aria-labelledby="login-title">
+ <div class="login-shell">
+  <img class="login-emblem" src="/assets/brasao-login.png" alt="Brasão da Polícia Penal de São Paulo" width="273" height="271">
+  <h1 id="login-title">Registro Institucional</h1>
+  <p class="login-subtitle">Acesso ao painel de registros</p>
+  <form id="login-form" class="login-card" autocomplete="off">
+   <label for="login-user">Usuário</label>
+   <input id="login-user" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+   <label for="login-password">Senha</label>
+   <div class="login-password"><input id="login-password" type="password" autocomplete="current-password" required><button id="login-toggle" type="button" aria-controls="login-password" aria-pressed="false">Mostrar</button></div>
+   <p id="login-error" class="login-error" role="alert"></p>
+   <button type="submit" class="login-submit">Entrar</button>
+   
+  </form>
+ </div>
+</section>
+<header id="panel-header" hidden><button class="brand" id="go-home"><span class="brand-mark" aria-hidden="true">▤</span>Registro Institucional</button><div class="header-actions"><span class="environment" id="user-badge"></span><button id="manage-users" hidden>Usuários</button><button id="sign-out">Sair</button></div></header>
+<main id="panel-main" hidden>
+<section id="home" class="home" aria-labelledby="home-title">
+ <div class="hero"><div class="home-heading"><div><h1 id="home-title">Buscar registros</h1><p>Consulte uma ficha por nome, matrícula ou vulgo/apelido.</p></div><button id="go-table">Ver todos os registros</button></div>
+ <form class="panel search-box" id="lookup-form" role="search">
+  <label for="lookup">Nome, matrícula ou vulgo/apelido</label>
+  <div class="search-line"><div class="search-input-wrap"><span class="search-symbol" aria-hidden="true"></span><input id="lookup" type="search" placeholder="Digite para pesquisar" required autofocus autocomplete="off"></div><button class="primary">Buscar</button></div>
+  
+ </form>
+ </div><div class="home-tools" aria-label="Cadastro e exportação">
+ <button id="home-new" class="primary"><span class="action-icon" aria-hidden="true">+</span><span class="action-title">Novo registro</span></button>
+ <button id="home-import"><span class="action-icon" aria-hidden="true">↑</span><span class="action-title">Importar Excel</span></button><button id="home-excel"><span class="action-icon" aria-hidden="true">↓</span><span class="action-title">Exportar Excel</span></button>
+ <button id="home-pdf"><span class="action-icon" aria-hidden="true">▤</span><span class="action-title">Relatório em PDF</span></button>
+</div>
+<p class="muted">Os registros são compartilhados entre os usuários autorizados.</p><p id="home-status" class="muted" role="status" hidden></p>
+<p class="feedback" id="lookup-feedback" role="status" hidden></p>
+ <ul class="result-list" id="lookup-results" aria-label="Registros encontrados" hidden></ul>
+ <div class="actions" id="lookup-pages" hidden><button id="lookup-prev">Anterior</button><button id="lookup-next">Próxima</button></div>
+</section>
+<section id="management" hidden aria-label="Todos os registros">
+<button id="back-home">Voltar à busca</button>
+<section class="intro"><div><h1>Painel de registros</h1><p>Consulte registros de custódia, observações e ocorrências disciplinares.</p></div><div class="actions"><button id="table-import">Importar Excel</button><button class="primary" id="new">+ Novo registro</button></div></section>
+<p id="status" class="table-status" role="status" hidden></p><section class="panel" aria-label="Consulta de registros">
+<div class="toolbar">
+<label>Busca<input id="search" type="search" placeholder="Nome, matrícula, vulgo ou função"></label>
+<label>Localização<select id="location"></select></label>
+<label>Vínculo informado<select id="group"></select></label>
+<button id="clear">Limpar filtros</button>
+</div>
+<div class="summary"><strong id="count" aria-live="polite"></strong><div class="actions"><button id="print">Relatório em PDF</button><button id="table-excel">Exportar Excel</button><button id="export">Exportar CSV</button></div></div>
+<div class="table-wrap" tabindex="0" aria-label="Tabela de registros"><table>
+
+<thead><tr><th>Nome</th><th>Matrícula</th><th>Vulgo</th><th>Vínculo informado</th><th>Localização</th></tr></thead>
+<tbody id="rows"></tbody></table></div>
+<div class="actions"><button id="table-prev" disabled>Anterior</button><button id="table-next" disabled>Próxima</button></div>
+</section>
+<p class="muted">Os registros são armazenados no servidor.</p>
+</section>
+</main>
+<section id="report" class="report" aria-label="Relatório de registros">
+<h1>Relatório de registros</h1>
+<p id="report-summary"></p>
+<div id="report-records"></div>
+</section>
+<dialog id="editor" aria-labelledby="editor-title"><h2 id="editor-title">Novo registro</h2><form id="form">
+<div class="fields">
+<label>Nome<input name="nome" required maxlength="300"></label>
+<label>Matrícula<input name="matricula" required maxlength="64"></label>
+<label>Vulgo<input name="vulgo" maxlength="1500"></label>
+<label>Vínculo informado<input name="vinculo" maxlength="512"></label>
+<label>Localização<input name="local" required maxlength="3000"></label>
+<label>Repercussão<input name="repercussao" maxlength="12000"></label>
+<label class="wide">Função / observação<textarea name="funcao" maxlength="12000"></textarea></label>
+<label class="wide">Informações adicionais<textarea name="informacoes" maxlength="30000"></textarea></label><label class="wide">Faltas disciplinares (uma por linha)<textarea name="ocorrencias" maxlength="30000"></textarea></label>
+</div><button type="button" id="edit-review" hidden>Conferir versão atual</button><p id="error" role="alert"></p><div class="actions"><button class="primary">Salvar registro</button><button type="button" id="cancel">Cancelar</button></div></form></dialog>
+<dialog id="profile" aria-labelledby="profile-name">
+<div class="profile-heading">
+ <div class="photo-slot">
+  <img id="profile-photo" class="profile-photo" alt="Foto principal da ficha" hidden>
+  <span id="photo-placeholder" class="photo-placeholder">Sem foto</span>
+  <button id="main-photo-button" type="button">Adicionar foto</button>
+ </div><div><div class="muted">Ficha individual</div><h2 id="profile-name"></h2></div></div>
+<dl id="profile-fields" class="fields"></dl>
+<div class="actions"><button class="primary" id="profile-incidents">Ver faltas disciplinares</button><button id="profile-edit">Editar ficha</button><button id="profile-excel">Exportar Excel</button><button id="profile-print">Imprimir</button><button id="profile-pdf">Salvar em PDF</button><form method="dialog"><button id="profile-back">Voltar à tabela</button></form></div>
+
+<p id="profile-status" class="muted" role="status" hidden></p>
+<section class="photo-area" aria-labelledby="photos-title">
+ <h3 id="photos-title">Fotos e tatuagens</h3>
+ <p id="photos-status" class="muted" role="status"></p>
+ <div id="photo-galleries"></div>
+</section>
+</dialog>
+<dialog id="details" aria-labelledby="details-title"><h2 id="details-title">Faltas disciplinares</h2><p id="detail-name"></p><div id="detail-text"></div><form method="dialog"><button id="detail-back">Voltar</button></form></dialog>
+<dialog id="import-dialog" aria-labelledby="import-title">
+<h2 id="import-title">Importar planilha do Excel</h2>
+<p>Use a primeira aba e coloque os cabeçalhos na primeira linha. Nome, Matrícula e Localização são obrigatórios. Formate a matrícula como texto para preservar zeros iniciais.</p>
+<div class="actions"><button id="import-template">Baixar modelo Excel</button><label>Planilha<input id="import-file" type="file" accept=".xlsx,.xls,.csv"></label></div>
+<p id="import-message" role="status"></p>
+<div id="import-review" hidden><h3>Prévia dos registros válidos</h3><ul id="import-preview"></ul><details id="import-problems" hidden><summary>Ver linhas ignoradas</summary><ul id="import-errors"></ul></details></div>
+<div class="actions"><button class="primary" id="import-confirm" disabled>Importar registros</button><form method="dialog"><button>Fechar</button></form></div>
+</dialog>
+
+<dialog id="users-dialog" aria-labelledby="users-title">
+ <h2 id="users-title">Usuários do sistema</h2>
+ <ul id="users-list" aria-label="Contas cadastradas"></ul>
+ <form id="user-form">
+  <div class="fields">
+   <label>Usuário<input name="username" required minlength="3" maxlength="50" autocomplete="off"></label>
+   <label>Perfil<select name="role"><option value="consulta">Consulta</option><option value="admin">Administrador</option></select></label>
+   <label class="wide">Senha inicial<input name="password" type="password" required minlength="12" maxlength="256" autocomplete="new-password"></label>
+  </div>
+  <button class="primary">Criar usuário</button>
+ </form>
+ <h3>Administrar conta</h3>
+<form id="manage-form">
+ <div class="fields">
+  <label>Conta<select name="username" required></select></label>
+  <label>Ação<select name="action"><option value="revoke">Encerrar sessões</option><option value="disable">Desativar conta</option><option value="enable">Reativar conta</option><option value="role">Alterar perfil</option><option value="password">Redefinir senha</option></select></label>
+  <label id="manage-role" hidden>Novo perfil<select name="role"><option value="consulta">Consulta</option><option value="admin">Administrador</option></select></label>
+  <label id="manage-password" hidden>Nova senha<input name="password" type="password" minlength="12" maxlength="256" autocomplete="new-password"></label>
+ </div>
+ <button class="primary">Aplicar</button>
+</form>
+<p id="users-status" role="status"></p>
+ <form method="dialog"><button>Fechar</button></form>
+</dialog>
+
+<dialog id="photo-dialog" aria-labelledby="photo-title">
+ <h2 id="photo-title">Adicionar foto ou tatuagem</h2>
+ <form id="photo-form">
+  <div class="fields">
+   <label class="wide">Categoria<select name="category" id="photo-category">
+    <option value="principal">Foto principal</option><option value="trajetoria">Trajetória na unidade</option>
+    <option value="tatuagem">Tatuagem</option><option value="diversas">Fotos diversas</option>
+   </select></label>
+   <label class="wide">Descrição<textarea name="description" maxlength="1000" rows="3"></textarea></label>
+   <label class="wide" id="tattoo-location" hidden>Localização no corpo<input name="location" maxlength="300" placeholder="Ex.: antebraço esquerdo"></label>
+   <label class="wide">Selecionar foto<input id="photo-file" type="file" accept="image/jpeg,image/png,image/webp"></label>
+   <label class="wide">Tirar foto com a câmera<input id="photo-camera" type="file" accept="image/jpeg,image/png,image/webp" capture="environment"></label>
+  </div>
+  <p id="photo-hint" class="muted">JPEG, PNG ou WebP, até 8 MB. Uma nova foto principal substitui a anterior.</p>
+  <p id="photo-error" role="alert"></p>
+  <div class="actions"><button class="primary">Salvar</button><button type="button" id="photo-cancel">Cancelar</button></div>
+ </form>
+</dialog>
+<script defer src="/assets/xlsx.js"></script>
+<script defer src="/assets/painel.js"></script>
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+

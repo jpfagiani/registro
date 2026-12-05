@@ -1,0 +1,765 @@
+
+const byId = id => document.getElementById(id);
+let account = null;
+const loginForm = byId('login-form');
+const loginUser = byId('login-user');
+const loginPassword = byId('login-password');
+const loginToggle = byId('login-toggle');
+const loginError = byId('login-error');
+function showPassword(visible) {
+ loginPassword.type = visible ? 'text' : 'password';
+ loginToggle.textContent = visible ? 'Ocultar' : 'Mostrar';
+ loginToggle.setAttribute('aria-pressed', String(visible));
+}
+function setLoginView(signedIn) {
+ byId('login-screen').hidden = signedIn;
+ byId('panel-header').hidden = !signedIn;
+ byId('panel-main').hidden = !signedIn;
+ if (signedIn) byId('lookup').focus();
+ else loginUser.focus();
+}
+loginToggle.onclick = () => showPassword(loginPassword.type === 'password');
+loginForm.oninput = () => { loginError.textContent = ''; };
+
+class RequestError extends Error {
+ constructor(message, status) { super(message); this.status = status; }
+}
+async function api(path, payload) {
+
+ const headers = {'X-Painel-Request':'1'};
+ const multipart = payload instanceof FormData;
+ if (!multipart) headers['Content-Type'] = 'application/json';
+ const options = payload === undefined ? {} : {
+  method:'POST', headers, body:multipart ? payload : JSON.stringify(payload)
+ };
+ const response = await fetch('/api/' + path, options);
+ const data = await response.json().catch(() => ({}));
+ if (!response.ok) {
+  if (response.status === 401 && path !== 'login' && account) {
+   leavePanel();
+   loginError.textContent = 'Sessão encerrada. Entre novamente.';
+  }
+  throw new RequestError(data.error || (response.status === 413 ? 'O volume máximo foi excedido. Reduza o lote ou aplique filtros.' : response.status === 429 ? 'Aguarde antes de tentar entrar novamente.' : 'Não foi possível concluir a operação.'), response.status);
+ }
+ return data;
+}
+const roleLabel = role => role === 'admin' ? 'Administrador' : 'Consulta';
+const adminControls = ['manage-users','home-new','home-import','home-excel','home-pdf','table-import','new','print','table-excel','export','profile-edit','profile-excel','profile-print','profile-pdf'];
+function applyRole() {
+ const isAdmin = account?.role === 'admin';
+ for (const id of adminControls) byId(id).hidden = !isAdmin;
+ byId('user-badge').textContent = account ? account.username + ' · ' + roleLabel(account.role) : '';
+}
+async function enterPanel(user) {
+ account = user;
+ loginForm.reset();
+ showPassword(false);
+ loginError.textContent = '';
+ applyRole();
+ setLoginView(true);
+}
+function leavePanel() {
+ account = null;
+ tableSequence++; lookupSequence++; rows.replaceChildren();
+ for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
+ clearPhotos();
+ form.reset();
+ editing = null;
+ resetImport();
+ byId('profile-name').textContent = '';
+ byId('profile-fields').replaceChildren();
+ for (const id of ['profile-incidents','profile-edit','profile-excel','profile-print','profile-pdf']) byId(id).onclick = null;
+ lookup.value = '';
+ search.value = locationFilter.value = group.value = '';
+ clearLookupResults();
+ byId('report-records').replaceChildren();
+ byId('status').hidden = byId('home-status').hidden = true;
+ applyRole();
+ showHome();
+ setLoginView(false);
+}
+loginForm.onsubmit = async event => {
+ event.preventDefault();
+ const button = loginForm.querySelector('button[type="submit"]');
+ button.disabled = true;
+ try {
+  await enterPanel(await api('login', {username:loginUser.value, password:loginPassword.value}));
+ } catch (error) {
+  loginError.textContent = error.message;
+  loginPassword.value = '';
+  loginPassword.focus();
+ } finally {
+  button.disabled = false;
+ }
+};
+byId('sign-out').onclick = async () => {
+ try {
+  await api('logout', {});
+  window.location.replace('/');
+ } catch (error) {
+  if (error.status !== 401) displayError(error);
+ }
+};
+const usersDialog = byId('users-dialog');
+const usersStatus = byId('users-status');
+const userForm = byId('user-form');
+async function loadUsers() {
+ const users = await api('users');
+ fillList('users-list', users.map(user => user.username + ' · ' + roleLabel(user.role) + (user.active ? '' : ' · Desativada')));
+ const select = manageForm.elements.namedItem('username');
+ const prior = select.value;
+ select.replaceChildren(...users.map(user => new Option(user.username, user.username)));
+ if (users.some(user => user.username === prior)) select.value = prior;
+}
+byId('manage-users').onclick = async () => {
+ userForm.reset();
+ usersStatus.textContent = '';
+ byId('users-list').replaceChildren();
+ usersDialog.showModal();
+ try { await loadUsers(); }
+ catch (error) { usersStatus.textContent = error.message; }
+};
+userForm.onsubmit = async event => {
+ event.preventDefault();
+ const button = userForm.querySelector('button');
+ button.disabled = true;
+ try {
+  const user = await api('users', Object.fromEntries(new FormData(userForm)));
+  userForm.reset();
+  try {
+   await loadUsers();
+   usersStatus.textContent = 'Usuário criado: ' + user.username + '.';
+  } catch {
+   usersStatus.textContent = 'Usuário criado: ' + user.username + '. Reabra a janela para atualizar a lista.';
+  }
+ } catch (error) {
+  usersStatus.textContent = error.message;
+ } finally {
+  button.disabled = false;
+ }
+};
+const manageForm = byId('manage-form');
+const manageAction = manageForm.elements.namedItem('action');
+const managePassword = manageForm.elements.namedItem('password');
+manageAction.onchange = () => {
+ byId('manage-role').hidden = manageAction.value !== 'role';
+ byId('manage-password').hidden = manageAction.value !== 'password';
+ managePassword.required = manageAction.value === 'password';
+ if (!managePassword.required) managePassword.value = '';
+};
+manageForm.onsubmit = async event => {
+ event.preventDefault();
+ const button = manageForm.querySelector('button');
+ button.disabled = true;
+ try {
+  const result = await api('users/manage', Object.fromEntries(new FormData(manageForm)));
+  if (result.renew) { leavePanel(); return; }
+  usersStatus.textContent = 'Conta atualizada.';
+  await loadUsers();
+ } catch (error) { usersStatus.textContent = error.message; }
+ finally { managePassword.value = ''; button.disabled = false; }
+};
+const fields = ['nome','matricula','vulgo','vinculo','funcao','local','repercussao','ocorrencias'];
+let tableSequence = 0, lookupSequence = 0, tablePage = 1, lookupPage = 1;
+const search = byId('search'), locationFilter = byId('location'), group = byId('group');
+const rows = byId('rows'), editor = byId('editor'), details = byId('details'), form = byId('form');
+const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').trim();
+const tableFilters = () => ({q:search.value,local:locationFilter.value,vinculo:group.value});
+const getRecord = key => api('record?' + new URLSearchParams({key}));
+async function openRecord(key, fromLookup) {
+ const user = account;
+ try {
+  const row = await getRecord(key);
+  if (account === user) openProfile(row, fromLookup);
+ } catch (error) { if (account === user) displayError(error); }
+}
+function displayError(error) {
+ if (byId('management').hidden) {
+  byId('home-status').hidden = false;
+  byId('home-status').textContent = error.message;
+ } else showTableStatus(error.message);
+}
+const photoUrl = item => '/api/photos/' + item.id;
+const profile = byId('profile');
+const photoForm = byId('photo-form');
+const photoDialog = byId('photo-dialog');
+const photoCategory = byId('photo-category');
+const photoFile = byId('photo-file');
+const photoCamera = byId('photo-camera');
+const photoHeading = byId('profile-photo');
+const photoStatus = byId('photos-status');
+const photoGallery = byId('photo-galleries');
+const canEditPhotos = () => account?.role === 'admin';
+const photoLabels = {trajetoria:'Trajetória na unidade', tatuagem:'Tatuagens', diversas:'Fotos diversas'};
+let photoRow = null;
+let photoSequence = 0;
+function clearPhotos() {
+ photoSequence++;
+ photoRow = null;
+ photoHeading.hidden = true;
+ photoHeading.removeAttribute('src');
+ byId('photo-placeholder').hidden = false;
+ byId('main-photo-button').textContent = 'Adicionar foto';
+ photoGallery.replaceChildren();
+ photoStatus.textContent = '';
+}
+profile.addEventListener('close', clearPhotos);
+function renderPhotoCards(items) {
+ const main = items.find(item => item.category === 'principal');
+ if (main) {
+  photoHeading.src = photoUrl(main);
+  photoHeading.hidden = false;
+  byId('photo-placeholder').hidden = true;
+  byId('main-photo-button').textContent = 'Trocar foto';
+ }
+ for (const [category, label] of Object.entries(photoLabels)) {
+  const heading = document.createElement('h4');
+  heading.textContent = label;
+  const matching = items.filter(item => item.category === category);
+  const grid = document.createElement('div');
+  grid.className = 'photo-grid';
+  if (!matching.length) {
+   const empty = document.createElement('span');
+   empty.className = 'muted';
+   empty.textContent = 'Nenhum item cadastrado.';
+   grid.append(empty);
+  }
+  for (const item of matching) {
+   const card = document.createElement('figure');
+   card.className = 'photo-card';
+   if (item.has_image) {
+    const image = document.createElement('img');
+    const link = document.createElement('a');
+    image.src = link.href = photoUrl(item);
+    image.alt = item.description || label;
+    image.loading = 'lazy';
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.append(image);
+    card.append(link);
+   }
+   const caption = document.createElement('figcaption');
+   const date = document.createElement('small');
+   caption.textContent = [item.location, item.description].filter(Boolean).join(' · ') || label;
+   date.textContent = new Intl.DateTimeFormat('pt-BR',{dateStyle:'short'}).format(new Date(item.created_at.replace(' ','T') + 'Z'));
+   caption.append(date);
+   card.append(caption);
+   grid.append(card);
+  }
+
+  const sectionHeader = document.createElement('div');
+  sectionHeader.className = 'photo-category-header';
+  sectionHeader.append(heading);
+  if (canEditPhotos()) {
+   const button = document.createElement('button');
+   button.type = 'button';
+   button.className = 'photo-category-button';
+   button.textContent = category === 'tatuagem' ? 'Adicionar tatuagem' : 'Adicionar foto';
+   button.setAttribute('aria-label', button.textContent + ' · ' + label);
+   button.onclick = () => openPhotoEditor(category);
+   sectionHeader.append(button);
+  }
+  photoGallery.append(sectionHeader, grid);
+ }
+}
+async function showPhotos(row, message) {
+ clearPhotos();
+ const sequence = photoSequence;
+ photoRow = row;
+ byId('main-photo-button').hidden = !canEditPhotos();
+ photoStatus.textContent = 'Carregando fotos…';
+ try {
+  const items = await api('photos?' + new URLSearchParams({matricula:row.matricula}));
+  if (sequence !== photoSequence || !profile.open) return;
+  renderPhotoCards(items);
+  photoStatus.textContent = message || '';
+ } catch (error) {
+  if (sequence === photoSequence && profile.open) photoStatus.textContent = error.message;
+ }
+}
+function configurePhotoForm() {
+ const tattoo = photoCategory.value === 'tatuagem';
+ byId('tattoo-location').hidden = !tattoo;
+ photoForm.elements.namedItem('location').required = tattoo;
+ photoForm.elements.namedItem('description').required = tattoo;
+ byId('photo-hint').textContent = tattoo
+  ? 'A foto da tatuagem é opcional. Use JPEG, PNG ou WebP, até 8 MB.'
+  : 'JPEG, PNG ou WebP, até 8 MB. Uma nova foto principal substitui a anterior.';
+}
+photoCategory.onchange = configurePhotoForm;
+photoFile.onchange = () => { if (photoFile.files.length) photoCamera.value = ''; };
+photoCamera.onchange = () => { if (photoCamera.files.length) photoFile.value = ''; };
+
+function openPhotoEditor(category) {
+ if (!photoRow || !canEditPhotos()) return;
+ photoForm.reset();
+ photoCategory.value = category;
+ byId('photo-error').textContent = '';
+ configurePhotoForm();
+ photoDialog.showModal();
+}
+byId('main-photo-button').onclick = () => openPhotoEditor('principal');
+byId('photo-cancel').onclick = () => photoDialog.close();
+photoForm.onsubmit = async event => {
+ event.preventDefault();
+ const row = photoRow;
+ if (!row) return;
+ const data = new FormData(photoForm);
+ data.set('matricula', row.matricula);
+ if (photoCategory.value !== 'tatuagem') data.delete('location');
+ const file = photoCamera.files[0] || photoFile.files[0];
+ const error = byId('photo-error');
+ error.textContent = '';
+ if (!file && photoCategory.value !== 'tatuagem') {
+  error.textContent = 'Selecione ou tire uma foto.';
+  return;
+ }
+ if (file && file.size > 8 * 1024 * 1024) {
+  error.textContent = 'A foto deve ter até 8 MB.';
+  return;
+ }
+ if (file) data.set('photo', file);
+ const submit = photoForm.querySelector('button.primary');
+ submit.disabled = true;
+ try {
+  await api('photos', data);
+  photoDialog.close();
+  if (photoRow === row && profile.open) showPhotos(row, 'Item salvo na ficha.');
+ } catch (failure) {
+  error.textContent = failure.message;
+ } finally {
+  submit.disabled = false;
+ }
+};
+const initials = name => name.split(/\s+/).slice(0,2).map(part => part[0]).join('').toUpperCase();
+function openIncidents(row, fromProfile = false) {
+ byId('detail-name').textContent = row.nome + ' · ' + row.matricula;
+ const content = byId('detail-text');
+ const entries = row.ocorrencias.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
+ const list = document.createElement('ul');
+ list.className = 'incident-list';
+ for (const entry of entries) {
+  const item = document.createElement('li');
+  item.className = 'incident';
+  item.textContent = entry;
+  list.append(item);
+ }
+ content.replaceChildren(entries.length ? list : 'Nenhuma falta disciplinar registrada.');
+ byId('detail-back').textContent = fromProfile ? 'Voltar à ficha' : 'Voltar à tabela';
+ details.showModal();
+}
+function createWebLink(value, label) {
+ if (!/^https?:\/\/\S+$/i.test(value)) return null;
+ try {
+  const url = new URL(value);
+  const link = document.createElement('a');
+  link.className = 'row-link';
+  link.href = url.href;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  link.textContent = label;
+  link.title = value;
+  return link;
+ } catch {
+  return null;
+ }
+}
+function openProfile(row, fromLookup = false) {
+ const profileStatus = byId('profile-status');
+ profileStatus.hidden = true;
+ byId('profile-back').textContent = fromLookup ? 'Voltar à busca' : 'Voltar à tabela';
+ byId('profile-name').textContent = row.nome;
+
+ const facts = byId('profile-fields');
+ facts.replaceChildren();
+ const labels = {matricula:'Matrícula', vulgo:'Vulgo', vinculo:'Vínculo informado', local:'Localização', funcao:'Função / observação', repercussao:'Repercussão', informacoes:'Informações adicionais'};
+ for (const [field, label] of Object.entries(labels)) {
+  const fact = document.createElement('div');
+  fact.className = field === 'informacoes' ? 'fact wide' : 'fact';
+  const term = document.createElement('dt');
+  const value = document.createElement('dd');
+  term.textContent = label;
+  const link = field === 'repercussao' ? createWebLink(row[field], row[field]) : null;
+  value.append(link ?? (row[field] || '—'));
+  fact.append(term, value);
+  facts.append(fact);
+ }
+ byId('profile-incidents').onclick = () => openIncidents(row, true);
+ byId('profile-edit').onclick = () => openEditor(row, fromLookup);
+ byId('profile-excel').onclick = () => exportRecords('xlsx', {key:row.key}, 'Ficha individual', profileStatus);
+ byId('profile-print').onclick = byId('profile-pdf').onclick = () => exportRecords('pdf', {key:row.key}, 'Ficha individual', profileStatus);
+ if (!profile.open) profile.showModal();
+ showPhotos(row);
+}
+const lookup = byId('lookup');
+const feedback = byId('lookup-feedback');
+const results = byId('lookup-results');
+function clearLookupResults() {
+ lookupSequence++;
+ results.replaceChildren();
+ results.hidden = feedback.hidden = byId('lookup-pages').hidden = true;
+}
+async function runLookup(page = 1) {
+ clearLookupResults();
+ if (!lookup.value.trim()) { lookup.reportValidity(); return; }
+ const sequence = lookupSequence;
+ try {
+  const result = await api('records?' + new URLSearchParams({q:lookup.value, page, mode:'lookup'}));
+  if (sequence !== lookupSequence) return;
+  lookupPage = result.page;
+  if (result.total === 1 && result.items.length) {
+   await openRecord(result.items[0].key, true);
+   return;
+  }
+  feedback.hidden = false;
+  feedback.textContent = result.total ? result.total + ' registros · Página ' + page : 'Nenhum registro encontrado.';
+  results.hidden = !result.items.length;
+  byId('lookup-pages').hidden = result.total <= result.size;
+  byId('lookup-prev').disabled = page <= 1;
+  byId('lookup-next').disabled = page * result.size >= result.total;
+  for (const row of result.items) {
+   const item = document.createElement('li');
+   const button = document.createElement('button');
+   button.textContent = row.nome + ' · ' + row.matricula + (row.vulgo ? ' · ' + row.vulgo : '');
+   button.onclick = () => openRecord(row.key, true);
+   item.append(button);
+   results.append(item);
+  }
+ } catch (error) {
+  if (sequence === lookupSequence) { feedback.hidden = false; feedback.textContent = error.message; }
+ }
+}
+byId('lookup-prev').onclick = () => runLookup(lookupPage - 1);
+byId('lookup-next').onclick = () => runLookup(lookupPage + 1);
+byId('lookup-form').onsubmit = event => { event.preventDefault(); runLookup(); };
+lookup.oninput = clearLookupResults;
+for (const example of document.querySelectorAll('[data-query]')) {
+ example.onclick = () => { lookup.value = example.dataset.query; runLookup(); };
+}
+function showHome() {
+ byId('management').hidden = true;
+ byId('home').hidden = false;
+ clearLookupResults();
+ lookup.focus();
+}
+byId('go-home').onclick = byId('back-home').onclick = showHome;
+function showTable() {
+ byId('home').hidden = true;
+ byId('management').hidden = false;
+ search.focus();
+ refresh();
+}
+byId('go-table').onclick = showTable;
+const columnLabels = {
+ nome:'Nome', matricula:'Matrícula', vulgo:'Vulgo / Apelido',
+ vinculo:'Vínculo informado', funcao:'Função / Observação', local:'Localização',
+ repercussao:'Repercussão', ocorrencias:'Faltas disciplinares', informacoes:'Informações adicionais'
+};
+const aliases = {
+ nome:['nome','nome completo'], matricula:['matricula'], vulgo:['vulgo apelido','vulgo','apelido'],
+ vinculo:['vinculo informado','vinculo','faccao'], funcao:['funcao observacao','funcao','observacao','observacoes'],
+ local:['localizacao','local','pavilhao'], repercussao:['repercussao'],
+ ocorrencias:['faltas disciplinares','ocorrencias disciplinares','ocorrencias'], informacoes:['informacoes adicionais','informacoes']
+};
+const requiredColumns = ['nome','matricula','local'];
+const normalizeHeader = value => normalize(String(value ?? '')).replace(/[^a-z0-9]+/g,' ').trim();
+function readImport(data) {
+ const headers = (data[0] || []).map(normalizeHeader);
+ const columns = Object.entries(aliases).map(([field,names]) => [field,headers.findIndex(header => names.includes(header))]);
+ const missing = columns.filter(([field,index]) => index < 0 && requiredColumns.includes(field));
+ if (missing.length) throw new Error('Cabeçalhos obrigatórios ausentes: ' + missing.map(([field]) => columnLabels[field]).join(', '));
+ return data.slice(1).flatMap((cells,index) => cells.some(cell => String(cell ?? '').trim())
+  ? [{line:index + 2, record:Object.fromEntries(columns.map(([field,col]) => [field,String(cells[col] ?? '').trim()]))}] : []);
+}
+const importDialog = byId('import-dialog');
+const importFile = byId('import-file');
+const importMessage = byId('import-message');
+const importReview = byId('import-review');
+const importConfirm = byId('import-confirm');
+let importVersion = 0;
+let importData = [];
+function resetImport() {
+ importData = [];
+ importReview.hidden = true;
+ importConfirm.disabled = true;
+ importMessage.textContent = '';
+}
+function openImport() {
+ importVersion++;
+ resetImport();
+ importFile.value = '';
+ importDialog.showModal();
+}
+byId('home-import').onclick = byId('table-import').onclick = openImport;
+function downloadWorkbook(rows, filename) {
+ const workbook = XLSX.utils.book_new();
+ const sheet = XLSX.utils.aoa_to_sheet([Object.values(columnLabels), ...rows.map(row => Object.keys(columnLabels).map(field => String(row[field] ?? '')))]);
+ sheet['!cols'] = Object.values(columnLabels).map(label => ({wch:Math.max(16,label.length + 4)}));
+ XLSX.utils.book_append_sheet(workbook,sheet,'Registros');
+ XLSX.writeFile(workbook, filename);
+}
+byId('import-template').onclick = () => downloadWorkbook([], 'modelo-de-registros.xlsx');
+function printReport(entries, scope) {
+ const date = new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'}).format(new Date());
+ byId('report-summary').textContent = scope + ' · ' + entries.length + ' registro(s) · Emitido em ' + date;
+ const report = byId('report-records');
+ report.replaceChildren();
+ if (!entries.length) report.textContent = 'Nenhum registro para o relatório.';
+ for (const row of entries) {
+  const article = document.createElement('article');
+  const title = document.createElement('h2');
+  title.textContent = row.nome;
+  const identity = document.createElement('p');
+  identity.textContent = 'Matrícula ' + row.matricula + (row.vulgo ? ' · Vulgo / Apelido ' + row.vulgo : '');
+  article.append(title, identity);
+  for (const field of ['local','vinculo','funcao','repercussao','informacoes','ocorrencias']) {
+   if (!row[field]) continue;
+   const label = document.createElement('h3');
+   const value = document.createElement('p');
+   label.textContent = columnLabels[field];
+   value.textContent = row[field];
+   article.append(label, value);
+  }
+  report.append(article);
+ }
+ document.body.classList.add('printing-report');
+ window.print();
+};
+function fillList(id, values) {
+ const fragment = document.createDocumentFragment();
+ for (const value of values) {
+  const li = document.createElement('li');
+  li.textContent = value;
+  fragment.append(li);
+ }
+ byId(id).replaceChildren(fragment);
+}
+importFile.onchange = async () => {
+ const version = ++importVersion;
+ resetImport();
+ const file = importFile.files[0];
+ if (!file) return;
+ importMessage.textContent = 'Lendo a planilha…';
+ try {
+  if (file.size > 12 * 1024 * 1024) throw new Error('Selecione uma planilha de até 12 MB.');
+  const bytes = await file.arrayBuffer();
+  if (version !== importVersion || !importDialog.open) return;
+  let codepage;
+  if (/\.csv$/i.test(file.name)) {
+   try {
+    new TextDecoder('utf-8', {fatal:true}).decode(bytes);
+    codepage = 65001;
+   } catch {
+    codepage = 1252;
+   }
+  }
+  const workbook = XLSX.read(bytes, {raw:true, sheetRows:20002, sheets:0, codepage});
+  const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+  if (!firstSheet?.['!ref']) throw new Error('A primeira aba está vazia.');
+  const usedRange = XLSX.utils.decode_range(firstSheet['!ref']);
+  if (usedRange.e.c > 127) throw new Error('Use a planilha modelo com as colunas do painel.');
+  const data = XLSX.utils.sheet_to_json(firstSheet,{header:1,raw:false,defval:'',blankrows:true,range:0});
+  if (data.length > 20001) throw new Error('Use até 20.000 linhas de dados.');
+  const candidates = readImport(data);
+  if (!candidates.length) throw new Error('A planilha não contém registros.');
+  const preview = await api('records/import-preview', {records:candidates});
+  if (version !== importVersion || !importDialog.open) return;
+  const accepted = new Set(preview.valid);
+  importData = candidates.filter(item => accepted.has(item.line));
+  const valid = importData.map(item => item.record);
+  const errors = preview.problems.map(problem => 'Linha ' + problem.line + ': ' + problem.message);
+  importMessage.textContent = valid.length + ' linha(s) pronta(s) para importar e ' + errors.length + ' ignorada(s).';
+  fillList('import-preview', valid.slice(0,10).map(row => row.nome + ' · ' + row.matricula + ' · ' + row.local));
+  if (valid.length > 10) byId('import-preview').lastElementChild.insertAdjacentText('beforeend',' (mostrando os primeiros 10)');
+  fillList('import-errors', errors);
+  byId('import-problems').hidden = !errors.length;
+  byId('import-problems').open = false;
+  importReview.hidden = !valid.length && !errors.length;
+  importConfirm.disabled = !valid.length;
+ } catch (error) {
+  importMessage.textContent = 'Não foi possível importar. ' + error.message;
+ }
+};
+function showTableStatus(message) {
+ const status = byId('status');
+ status.hidden = false;
+ status.textContent = message;
+}
+
+importConfirm.onclick = async () => {
+ importConfirm.disabled = true;
+ let summary;
+ try {
+  summary = await api('records/import', {records:importData});
+ } catch (error) {
+  importMessage.textContent = error.message;
+  if (error.status !== 409) importConfirm.disabled = false;
+  return;
+ }
+ resetImport();
+ importDialog.close();
+ search.value = locationFilter.value = group.value = '';
+ clearLookupResults();
+ byId('home').hidden = true;
+ byId('management').hidden = false;
+ await refresh();
+ showTableStatus(summary.imported + ' registro(s) importado(s).');
+};
+function populate(select, values) {
+ const selected = select.value;
+ const fragment = document.createDocumentFragment();
+ fragment.append(new Option('Todos',''));
+ for (const value of values) fragment.append(new Option(value,value));
+ select.replaceChildren(fragment);
+ select.value = values.includes(selected) ? selected : '';
+}
+async function refresh() {
+ if (!account) return;
+ const user = account;
+ try {
+  const filters = await api('record-filters');
+  if (account !== user) return;
+  populate(locationFilter, filters.local);
+  populate(group, filters.vinculo);
+  await render();
+ } catch (error) { if (account === user) displayError(error); }
+}
+async function render(page = 1) {
+ if (!account) return;
+ const sequence = ++tableSequence;
+ try {
+  const result = await api('records?' + new URLSearchParams({...tableFilters(),page}));
+  if (sequence !== tableSequence) return;
+  tablePage = result.page;
+  byId('count').textContent = result.total + ' registro(s) · Página ' + page;
+  byId('table-prev').disabled = page <= 1;
+  byId('table-next').disabled = page * result.size >= result.total;
+  rows.replaceChildren();
+  for (const row of result.items) {
+   const tr = rows.insertRow();
+   const button = document.createElement('button');
+   button.textContent = row.nome;
+   button.onclick = () => openRecord(row.key, false);
+   tr.insertCell().append(button);
+   for (const field of ['matricula','vulgo','vinculo','local']) tr.insertCell().textContent = row[field] || '—';
+  }
+  if (!result.items.length) {
+   const cell = rows.insertRow().insertCell();
+   cell.colSpan = 5;
+   cell.textContent = 'Nenhum registro corresponde aos filtros.';
+  }
+ } catch (error) { if (sequence === tableSequence) displayError(error); }
+}
+let searchTimer;
+search.oninput = () => {
+ clearTimeout(searchTimer);
+ tableSequence++;
+ searchTimer = setTimeout(render,250);
+};
+locationFilter.onchange = group.onchange = () => render();
+byId('table-prev').onclick = () => render(tablePage - 1);
+byId('table-next').onclick = () => render(tablePage + 1);
+byId('clear').onclick = () => { search.value = locationFilter.value = group.value = ''; render(); search.focus(); };
+let editing = null;
+let editFromLookup = false;
+function openEditor(row = null, fromLookup = false) {
+ editing = row;
+ editFromLookup = fromLookup;
+ form.reset();
+ byId('error').textContent = '';
+ byId('edit-review').hidden = true;
+ byId('editor-title').textContent = row ? 'Editar ficha' : 'Novo registro';
+ byId('editor').querySelector('button.primary').textContent = row ? 'Salvar alterações' : 'Salvar registro';
+ for (const field of Object.keys(columnLabels)) {
+  form.elements.namedItem(field).value = row?.[field] ?? '';
+ }
+ form.elements.namedItem('matricula').readOnly = Boolean(row);
+ editor.showModal();
+}
+byId('home-new').onclick = byId('new').onclick = () => openEditor();
+byId('cancel').onclick = () => editor.close();
+byId('edit-review').onclick = async () => {
+ const previous = editing;
+ try {
+  const current = await getRecord(previous.key);
+  if (!editor.open || editing !== previous) return;
+  const changed = Object.keys(columnLabels).filter(field => previous[field] !== current[field]);
+  const details = changed.map(field => columnLabels[field] + ': ' + (current[field] || '—')).join('\n\n');
+  if (!window.confirm('Alterações no servidor:\n' + details + '\n\nManter suas edições para revisão?')) return;
+  for (const field of changed) {
+   const input = form.elements.namedItem(field);
+   if (input.value.trim() === (previous[field] || '')) input.value = current[field] || '';
+  }
+  editing = current;
+  byId('edit-review').hidden = true;
+  byId('error').textContent = 'Revise os campos antes de salvar novamente.';
+ } catch (error) { byId('error').textContent = error.message; }
+};
+form.onsubmit = async event => {
+ event.preventDefault();
+ const data = new FormData(form);
+ const row = Object.fromEntries(fields.map(field => [field, String(data.get(field)).trim()]));
+ row.informacoes = String(data.get('informacoes')).trim();
+ if (!row.nome || !row.matricula || !row.local) { byId('error').textContent = 'Preencha nome, matrícula e localização.'; return; }
+
+ const button = editor.querySelector('button.primary');
+ button.disabled = true;
+ let updated;
+ try {
+  updated = await api('records', {record:row, version:editing?.version ?? null});
+
+ } catch (error) {
+  byId('error').textContent = error.message;
+  byId('edit-review').hidden = !(editing && error.status === 409);
+  return;
+ } finally {
+  button.disabled = false;
+ }
+ search.value = locationFilter.value = group.value = '';
+ refresh();
+ editor.close();
+ clearLookupResults();
+ if (editing) {
+  openProfile(updated, editFromLookup);
+  const status = byId('profile-status');
+  status.textContent = 'Alterações salvas.';
+  status.hidden = false;
+ }
+ const message = 'Registro salvo: ' + row.nome;
+ showTableStatus(message);
+ byId('home-status').hidden = false;
+ byId('home-status').textContent = message;
+};
+window.addEventListener('afterprint', () => document.body.classList.remove('printing-report'));
+async function exportRecords(format, filters, scope, status) {
+ try {
+  const {rows:entries} = await api('exports', {...filters,format});
+  if (format === 'xlsx') downloadWorkbook(entries,'registros.xlsx');
+  else if (format === 'pdf') printReport(entries,scope);
+  else {
+   const quote = value => {
+    const safe = /^[\s\uFEFF]*[=+\-@]|^[\t\r\n]/.test(value) ? "'" + value : value;
+    return '"' + safe.replaceAll('"','""') + '"';
+   };
+   const data = [Object.values(columnLabels), ...entries.map(row => Object.keys(columnLabels).map(field => row[field] || ''))];
+   const url = URL.createObjectURL(new Blob(['\uFEFF',data.map(line => line.map(quote).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+   const link = document.createElement('a');
+   link.href = url;
+   link.download = 'registros.csv';
+   link.click();
+   setTimeout(() => URL.revokeObjectURL(url),1000);
+  }
+ } catch (error) {
+  if (status) { status.hidden = false; status.textContent = error.message; }
+  else displayError(error);
+ }
+}
+byId('home-excel').onclick = () => exportRecords('xlsx',{},'Todos os registros');
+byId('home-pdf').onclick = () => exportRecords('pdf',{},'Todos os registros');
+byId('table-excel').onclick = () => exportRecords('xlsx',tableFilters(),'Resultados da tabela');
+byId('print').onclick = () => exportRecords('pdf',tableFilters(),'Resultados da tabela');
+byId('export').onclick = () => exportRecords('csv',tableFilters(),'Resultados da tabela');
+setLoginView(false);
+api('me').then(enterPanel).catch(error => {
+ if (error.status !== 401) loginError.textContent = 'Não foi possível conectar ao servidor. Atualize a página.';
+});

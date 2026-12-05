@@ -1,0 +1,16 @@
+[Unit]
+Description=Backup local verificado do Painel de Registros
+
+[Service]
+Type=oneshot
+User=painel-registros
+Group=painel-registros
+StateDirectory=painel-registros-backups
+StateDirectoryMode=0700
+UMask=0077
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+NoNewPrivileges=true
+ReadWritePaths=/var/lib/painel-registros
+ExecStart=/bin/sh /opt/painel-registros/backup-diario.sh

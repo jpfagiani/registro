@@ -1,0 +1,589 @@
+import getpass
+import hashlib
+import hmac
+import json
+import io
+import os
+import re
+import secrets
+import sqlite3
+import sys
+import time
+import unicodedata
+from contextlib import contextmanager
+from pathlib import Path
+
+from flask import Flask, abort, g, jsonify, request, send_file, send_from_directory
+from PIL import Image, ImageOps, UnidentifiedImageError
+from werkzeug.exceptions import HTTPException
+from werkzeug.middleware.proxy_fix import ProxyFix
+
+APP_DIR = Path(__file__).resolve().parent
+DB = Path(os.environ.get("PAINEL_DB", "/var/lib/painel-registros/painel.sqlite3"))
+COOKIE = "painel_sessao"
+SESSION_SECONDS = 8 * 60 * 60
+FIELDS = {
+    "nome": 300, "matricula": 64, "vulgo": 1500, "vinculo": 512,
+    "funcao": 12000, "local": 3000, "repercussao": 12000,
+    "ocorrencias": 30000, "informacoes": 30000,
+}
+ROLES = ("admin", "consulta")
+PHOTO_CATEGORIES = ("principal", "trajetoria", "tatuagem", "diversas")
+PHOTO_LIMIT = 8 * 1024 * 1024
+app = Flask(__name__, static_folder=None)
+app.config["MAX_CONTENT_LENGTH"] = 24 * 1024 * 1024
+app.json.ensure_ascii = False
+app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1)
+
+
+@contextmanager
+def database():
+    db = sqlite3.connect(DB, timeout=10)
+    db.row_factory = sqlite3.Row
+    db.create_function("normalize", 1, record_key, deterministic=True)
+    db.create_function("compact", 1, compact_key, deterministic=True)
+    db.execute("PRAGMA foreign_keys = ON")
+    try:
+        with db:
+            yield db
+    finally:
+        db.close()
+
+
+def initialize():
+    with database() as db:
+        db.execute("PRAGMA journal_mode = WAL")
+        db.executescript("""
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL,
+                password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('admin', 'consulta'))
+            );
+            CREATE TABLE IF NOT EXISTS sessions (
+                token_hash TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                expires INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS disabled_users (
+                user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE
+            );
+            CREATE TABLE IF NOT EXISTS audit (
+                id INTEGER PRIMARY KEY,
+                actor TEXT NOT NULL,
+                action TEXT NOT NULL,
+                target TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS records (
+                record_key TEXT PRIMARY KEY, payload TEXT NOT NULL,
+                version INTEGER NOT NULL DEFAULT 1
+            );
+            CREATE TABLE IF NOT EXISTS photos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                record_key TEXT NOT NULL REFERENCES records(record_key) ON DELETE CASCADE,
+                category TEXT NOT NULL CHECK(category IN ('principal', 'trajetoria', 'tatuagem', 'diversas')),
+                location TEXT NOT NULL, description TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                image BLOB
+            );
+            CREATE INDEX IF NOT EXISTS photos_by_record ON photos(record_key, category, id);
+            CREATE UNIQUE INDEX IF NOT EXISTS one_main_photo ON photos(record_key) WHERE category = 'principal';
+        """)
+
+
+def username_key(value):
+    return value.strip().lower() if isinstance(value, str) else ""
+
+
+def password_hash(password, salt=None):
+    salt = salt or secrets.token_hex(16)
+    derived = hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), 600_000)
+    return salt + ":" + derived.hex()
+
+
+def token_hash(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def validate_credentials(username, password):
+    if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{2,49}", username):
+        raise ValueError("Use de 3 a 50 letras sem acento, números, pontos, traços ou sublinhados no usuário.")
+    if not isinstance(password, str) or not 12 <= len(password) <= 256:
+        raise ValueError("A senha deve ter de 12 a 256 caracteres.")
+
+
+def record_key(value):
+    normalized = unicodedata.normalize("NFD", (value or "").casefold())
+    return "".join(char for char in normalized if unicodedata.category(char) != "Mn")
+
+
+def compact_key(value):
+    return re.sub(r"[^a-z0-9]", "", record_key(value))
+
+
+def audit(db, action, target=""):
+    db.execute("INSERT INTO audit(actor, action, target) VALUES (?, ?, ?)",
+               (g.user["username"], action, target))
+
+
+def validate_record(obj):
+    if not isinstance(obj, dict):
+        raise ValueError("O registro deve conter os campos da ficha.")
+    row = {}
+    for field, limit in FIELDS.items():
+        value = obj.get(field, "")
+        if not isinstance(value, str) or len(value) > limit:
+            raise ValueError("Campo inválido ou acima do limite: " + field + ".")
+        row[field] = value.strip()
+    if not row["nome"] or not record_key(row["matricula"]) or not row["local"]:
+        raise ValueError("Preencha nome, matrícula e localização.")
+    return row
+
+
+def json_object():
+    value = request.get_json()
+    if not isinstance(value, dict):
+        abort(400, "Dados inválidos.")
+    return value
+
+
+def administrator():
+    if g.user["role"] != "admin":
+        abort(403, "Apenas administradores podem executar esta ação.")
+
+
+def profile(user):
+    return {"username": user["username"], "role": user["role"]}
+
+
+@app.before_request
+def authorize():
+    if not request.path.startswith("/api/"):
+        return
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        is_photo = request.path == "/api/photos" and request.mimetype == "multipart/form-data"
+        if request.headers.get("X-Painel-Request") != "1" or not (request.is_json or is_photo):
+            abort(403, "Solicitação inválida.")
+    if request.path == "/api/login" and request.method == "POST":
+        return
+    token = request.cookies.get(COOKIE, "")
+    if not 20 <= len(token) <= 128:
+        abort(401, "Entre para acessar o painel.")
+    g.token_hash = token_hash(token)
+    with database() as db:
+        g.user = db.execute(
+            "SELECT users.* FROM users JOIN sessions ON sessions.user_id = users.id "
+            "WHERE sessions.token_hash = ? AND sessions.expires > ? AND NOT EXISTS (SELECT 1 FROM disabled_users WHERE user_id = users.id)",
+            (g.token_hash, int(time.time())),
+        ).fetchone()
+    if g.user is None:
+        abort(401, "Sessão encerrada. Entre novamente.")
+
+
+@app.after_request
+def headers(response):
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; "
+        "img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+    )
+    if request.is_secure:
+        response.headers["Strict-Transport-Security"] = "max-age=31536000"
+    return response
+
+
+@app.errorhandler(HTTPException)
+def http_error(error):
+    return jsonify(error=error.description), error.code
+
+
+@app.errorhandler(ValueError)
+def validation_error(error):
+    return jsonify(error=str(error)), 400
+
+
+@app.get("/healthz")
+def health():
+    with database() as db:
+        db.execute("SELECT 1 FROM audit LIMIT 1").fetchone()
+    return jsonify(ok=True)
+
+
+@app.get("/")
+def index():
+    return send_from_directory(APP_DIR, "index.html")
+
+
+@app.get("/assets/<any(painel.js, xlsx.js, 'brasao-login.png'):filename>")
+def asset(filename):
+    return send_from_directory(APP_DIR, filename)
+
+
+@app.post("/api/login")
+def login():
+    obj = json_object()
+    username = username_key(obj.get("username"))
+    password = obj.get("password")
+    if not isinstance(password, str) or len(password) > 256 or len(username) > 50:
+        abort(401, "Usuário ou senha inválidos.")
+    with database() as db:
+        user = db.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
+        expected = user["password_hash"] if user else "0" * 32 + ":" + "0" * 64
+        candidate = password_hash(password, expected.split(":")[0])
+        if not hmac.compare_digest(expected, candidate) or user is None:
+            abort(401, "Usuário ou senha inválidos.")
+        db.execute("BEGIN IMMEDIATE")
+        current = db.execute(
+            "SELECT * FROM users WHERE id = ? AND NOT EXISTS "
+            "(SELECT 1 FROM disabled_users WHERE user_id = users.id)", (user["id"],)
+        ).fetchone()
+        if current is None or current["password_hash"] != expected:
+            abort(401, "Usuário ou senha inválidos.")
+        user = current
+        token = secrets.token_urlsafe(32)
+        now = int(time.time())
+        db.execute("DELETE FROM sessions WHERE expires <= ?", (now,))
+        previous = request.cookies.get(COOKIE, "")
+        if 20 <= len(previous) <= 128:
+            db.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash(previous),))
+        db.execute("INSERT INTO sessions VALUES (?, ?, ?)", (token_hash(token), user["id"], now + SESSION_SECONDS))
+    response = jsonify(profile(user))
+    response.set_cookie(COOKIE, token, max_age=SESSION_SECONDS, httponly=True,
+                        samesite="Strict", secure=request.is_secure, path="/")
+    return response
+
+
+@app.get("/api/me")
+def me():
+    return jsonify(profile(g.user))
+
+
+@app.post("/api/logout")
+def logout():
+    with database() as db:
+        db.execute("DELETE FROM sessions WHERE token_hash = ?", (g.token_hash,))
+    response = jsonify(ok=True)
+    response.delete_cookie(COOKIE, httponly=True, samesite="Strict", secure=request.is_secure, path="/")
+    return response
+
+
+@app.route("/api/users", methods=["GET", "POST"])
+def users():
+    administrator()
+    if request.method == "GET":
+        with database() as db:
+            return jsonify([dict(profile(user), active=not user["disabled"]) for user in db.execute(
+                "SELECT username, role, EXISTS (SELECT 1 FROM disabled_users WHERE user_id = users.id) AS disabled "
+                "FROM users ORDER BY username"
+            )])
+    obj = json_object()
+    username = username_key(obj.get("username"))
+    password = obj.get("password")
+    role = obj.get("role")
+    validate_credentials(username, password)
+    if role not in ROLES:
+        abort(400, "Selecione um perfil válido.")
+    try:
+        secret = password_hash(password)
+        with database() as db:
+            db.execute("INSERT INTO users(username, password_hash, role) VALUES (?, ?, ?)", (username, secret, role))
+            audit(db, "user.created", username)
+    except sqlite3.IntegrityError:
+        abort(409, "Já existe um usuário com esse nome.")
+    return jsonify(username=username, role=role), 201
+
+
+@app.post("/api/users/manage")
+def manage_user():
+    administrator()
+    obj = json_object()
+    username = username_key(obj.get("username"))
+    action = obj.get("action")
+    role = obj.get("role")
+    new_password = None
+    if action == "password":
+        validate_credentials(username, obj.get("password"))
+        new_password = password_hash(obj["password"])
+    elif action == "role" and role not in ROLES:
+        abort(400, "Selecione um perfil válido.")
+    elif action not in ("role", "disable", "enable", "revoke"):
+        abort(400, "Ação inválida.")
+    with database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        if db.execute(
+            "SELECT 1 FROM sessions JOIN users ON sessions.user_id = users.id "
+            "WHERE token_hash = ? AND expires > ? AND role = 'admin' AND NOT EXISTS "
+            "(SELECT 1 FROM disabled_users WHERE user_id = users.id)",
+            (g.token_hash, int(time.time())),
+        ).fetchone() is None:
+            abort(403, "A sessão administrativa precisa ser renovada.")
+        user = db.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone()
+        if user is None:
+            abort(404, "Usuário não encontrado.")
+        if username == g.user["username"] and (action == "disable" or (action == "role" and role != "admin")):
+            abort(409, "Use outra conta administrativa para alterar seu próprio acesso.")
+        user_id = user["id"]
+        if action == "disable":
+            db.execute("INSERT OR IGNORE INTO disabled_users VALUES (?)", (user_id,))
+        elif action == "enable":
+            db.execute("DELETE FROM disabled_users WHERE user_id = ?", (user_id,))
+        elif action == "role":
+            db.execute("UPDATE users SET role = ? WHERE id = ?", (role, user_id))
+        elif action == "password":
+            db.execute("UPDATE users SET password_hash = ? WHERE id = ?", (new_password, user_id))
+        db.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
+        audit(db, "user." + action, username)
+    return jsonify(ok=True, renew=username == g.user["username"])
+
+
+def record_filter(args):
+    clauses, values = [], []
+    q = record_key(args.get("q", "")[:300].strip())
+    for field in ("local", "vinculo"):
+        if args.get(field):
+            clauses.append(f"json_extract(payload, '$.{field}') = ?")
+            values.append(args[field])
+    if q:
+        fields = ("nome", "matricula", "vulgo")
+        if args.get("mode") != "lookup":
+            fields += ("funcao",)
+        matches = [f"instr(normalize(json_extract(payload, '$.{field}')), ?) > 0" for field in fields]
+        values.extend([q] * len(fields))
+        compact = compact_key(q)
+        if compact and args.get("mode") == "lookup":
+            matches.append("instr(compact(record_key), ?) > 0")
+            values.append(compact)
+        clauses.append("(" + " OR ".join(matches) + ")")
+    return (" WHERE " + " AND ".join(clauses) if clauses else ""), values
+
+
+@app.get("/api/records")
+def list_records():
+    where, values = record_filter(request.args)
+    page = max(1, min(1_000_000, request.args.get("page", 1, type=int)))
+    size = 50
+    with database() as db:
+        db.execute("BEGIN")
+        total = db.execute("SELECT COUNT(*) FROM records" + where, values).fetchone()[0]
+        result = db.execute(
+            "SELECT record_key AS key, json_extract(payload, '$.nome') AS nome, "
+            "json_extract(payload, '$.matricula') AS matricula, "
+            "json_extract(payload, '$.vulgo') AS vulgo, "
+            "json_extract(payload, '$.local') AS local, "
+            "json_extract(payload, '$.vinculo') AS vinculo FROM records"
+            + where + " ORDER BY record_key LIMIT ? OFFSET ?", (*values, size, (page - 1) * size)
+        )
+        return jsonify(items=[dict(row) for row in result], total=total, page=page, size=size)
+
+
+@app.get("/api/record-filters")
+def record_filters():
+    with database() as db:
+        return jsonify({field: [row[0] for row in db.execute(
+            f"SELECT DISTINCT json_extract(payload, '$.{field}') AS value FROM records "
+            "WHERE value <> '' ORDER BY value"
+        )] for field in ("local", "vinculo")})
+
+
+@app.get("/api/record")
+def get_record():
+    key = request.args.get("key", "")
+    with database() as db:
+        row = db.execute("SELECT payload, version FROM records WHERE record_key = ?", (key,)).fetchone()
+    if row is None:
+        abort(404, "Ficha não encontrada.")
+    return jsonify(dict(json.loads(row["payload"]), version=row["version"], key=key))
+
+
+@app.post("/api/exports")
+def export_records():
+    administrator()
+    args = json_object()
+    for field, value in args.items():
+        if field not in ("q", "local", "vinculo", "key", "format") or not isinstance(value, str) or len(value) > 4000:
+            abort(400, "Filtro inválido.")
+    if args.get("format") not in ("xlsx", "csv", "pdf"):
+        abort(400, "Formato inválido.")
+    where, values = record_filter(args)
+    if "key" in args:
+        where, values = " WHERE record_key = ?", [args["key"]]
+    with database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        rows, total_bytes = [], 0
+        for row in db.execute("SELECT payload FROM records" + where + " ORDER BY record_key LIMIT 20001", values):
+            total_bytes += len(row[0].encode("utf-8"))
+            if len(rows) >= 20000 or total_bytes > 24 * 1024 * 1024:
+                abort(413, "A exportação excede o limite de volume. Aplique filtros.")
+            rows.append(json.loads(row[0]))
+        audit(db, "export." + args["format"], json.dumps(dict(args, count=len(rows)), ensure_ascii=False))
+    return jsonify(rows=rows)
+
+
+@app.post("/api/records")
+def save_record():
+    administrator()
+    obj = json_object()
+    row = validate_record(obj.get("record"))
+    key = record_key(row["matricula"])
+    version = obj.get("version")
+    payload = json.dumps(row, ensure_ascii=False)
+    if version is not None and (type(version) is not int or version < 1):
+        abort(400, "Versão da ficha inválida.")
+    try:
+        with database() as db:
+            if version is None:
+                db.execute("INSERT INTO records(record_key, payload) VALUES (?, ?)", (key, payload))
+                next_version = 1
+            else:
+                result = db.execute(
+                    "UPDATE records SET payload = ?, version = version + 1 WHERE record_key = ? AND version = ?",
+                    (payload, key, version),
+                )
+                if not result.rowcount:
+                    abort(409, "A ficha mudou. Reabra a lista antes de editar novamente.")
+                next_version = version + 1
+            audit(db, "record.updated" if version is not None else "record.created", key)
+    except sqlite3.IntegrityError:
+        abort(409, "Já existe um registro com essa matrícula.")
+    return jsonify(dict(row, version=next_version, key=key))
+
+
+def import_rows(db, items):
+    rows, problems, seen = [], [], set()
+    for item in items:
+        if not isinstance(item, dict) or type(item.get("line")) is not int or item["line"] < 2:
+            abort(400, "Número de linha inválido.")
+        try:
+            row = validate_record(item.get("record"))
+            key = record_key(row["matricula"])
+            if not key:
+                raise ValueError("A matrícula precisa conter caracteres identificáveis.")
+            if key in seen or db.execute("SELECT 1 FROM records WHERE record_key = ?", (key,)).fetchone():
+                raise ValueError("Matrícula duplicada.")
+            seen.add(key)
+            rows.append((item["line"], key, row))
+        except ValueError as error:
+            problems.append({"line": item["line"], "message": str(error)})
+    return rows, problems
+
+
+@app.post("/api/records/import")
+@app.post("/api/records/import-preview")
+def import_records():
+    administrator()
+    items = json_object().get("records")
+    if not isinstance(items, list) or not 1 <= len(items) <= 20000:
+        abort(400, "Envie de 1 a 20.000 registros por importação.")
+    preview = request.path.endswith("-preview")
+    with database() as db:
+        db.execute("BEGIN" if preview else "BEGIN IMMEDIATE")
+        rows, problems = import_rows(db, items)
+        if preview:
+            return jsonify(valid=[line for line, _, _ in rows], problems=problems)
+        if problems:
+            return jsonify(error="A importação mudou. Revise a planilha novamente.", problems=problems), 409
+        db.executemany(
+            "INSERT INTO records(record_key, payload) VALUES (?, ?)",
+            [(key, json.dumps(row, ensure_ascii=False)) for _, key, row in rows],
+        )
+        audit(db, "record.imported", str(len(rows)))
+    return jsonify(imported=len(rows))
+
+
+def normalize_photo(upload):
+    if upload is None:
+        abort(400, "Selecione uma foto.")
+    raw = upload.stream.read(PHOTO_LIMIT + 1)
+    if len(raw) > PHOTO_LIMIT:
+        abort(413, "A foto deve ter até 8 MB.")
+    try:
+        with Image.open(io.BytesIO(raw), formats=["JPEG", "PNG", "WEBP"]) as source:
+            if source.width * source.height > 20_000_000:
+                abort(413, "A resolução máxima é de 20 megapixels.")
+            image = ImageOps.exif_transpose(source)
+            image.thumbnail((1800, 1800))
+            output = io.BytesIO()
+            image.convert("RGB").save(output, format="JPEG", quality=86, optimize=True)
+            return output.getvalue()
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError):
+        abort(400, "Use uma foto válida em JPEG, PNG ou WebP.")
+
+
+@app.route("/api/photos", methods=["GET", "POST"])
+def photos():
+    if request.method == "GET":
+        key = record_key(request.args.get("matricula", "").strip())
+        with database() as db:
+            result = db.execute(
+                "SELECT id, category, location, description, created_at, image IS NOT NULL AS has_image FROM photos "
+                "WHERE record_key = ? ORDER BY id DESC",
+                (key,),
+            ).fetchall()
+        return jsonify([dict(item) for item in result])
+    administrator()
+    key = record_key(request.form.get("matricula", "").strip())
+    category = request.form.get("category", "")
+    location = request.form.get("location", "").strip()
+    description = request.form.get("description", "").strip()
+    if category not in PHOTO_CATEGORIES or len(location) > 300 or len(description) > 1000:
+        abort(400, "Categoria, localização ou descrição inválida.")
+    if category == "tatuagem" and (not location or not description):
+        abort(400, "Informe a localização no corpo e a descrição da tatuagem.")
+    upload = request.files.get("photo")
+    image = None if category == "tatuagem" and not upload else normalize_photo(upload)
+    with database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        if db.execute("SELECT 1 FROM records WHERE record_key = ?", (key,)).fetchone() is None:
+            abort(404, "Ficha não encontrada.")
+        if category == "principal":
+            db.execute("DELETE FROM photos WHERE record_key = ? AND category = 'principal'", (key,))
+        db.execute(
+            "INSERT INTO photos(record_key, category, location, description, image) VALUES (?, ?, ?, ?, ?)",
+            (key, category, location, description, image),
+        )
+        audit(db, "photo.added", key + ":" + category)
+    return jsonify(ok=True), 201
+
+
+@app.get("/api/photos/<int:photo_id>")
+def get_photo(photo_id):
+    with database() as db:
+        row = db.execute("SELECT image FROM photos WHERE id = ?", (photo_id,)).fetchone()
+    if row is None or row["image"] is None:
+        abort(404, "Foto não encontrada.")
+    return send_file(io.BytesIO(row["image"]), mimetype="image/jpeg", max_age=0)
+
+
+def first_admin():
+    initialize()
+    with database() as db:
+        if db.execute("SELECT 1 FROM users LIMIT 1").fetchone():
+            print("Contas existentes preservadas.")
+            return
+    if not sys.stdin.isatty():
+        raise SystemExit("Execute a instalação em um terminal interativo.")
+    while True:
+        try:
+            username = username_key(input("Primeiro usuário administrador: "))
+            password = getpass.getpass("Senha do administrador (mínimo de 12 caracteres): ")
+            validate_credentials(username, password)
+            if password != getpass.getpass("Confirme a senha: "):
+                raise ValueError("As senhas não coincidem.")
+        except ValueError as error:
+            print(error)
+            continue
+        secret = password_hash(password)
+        with database() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("SELECT 1 FROM users LIMIT 1").fetchone() is None:
+                db.execute("INSERT INTO users(username, password_hash, role) VALUES (?, ?, 'admin')", (username, secret))
+        print("Administrador inicial configurado.")
+        break
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] != ["init"]:
+        raise SystemExit("Uso: python3 app.py init")
+    first_admin()

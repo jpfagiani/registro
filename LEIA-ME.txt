@@ -1,0 +1,60 @@
+# Painel de Registros para Debian
+
+## Instalação e atualização
+
+Use Debian 12 ou 13 com systemd. Transfira o ZIP ao servidor e extraia em um diretório privado. Em atualização, agende uma janela de manutenção, interrompa o uso do painel e mantenha uma cópia externa da base.
+
+    unzip painel-registros-producao.zip
+    cd painel-registros
+    sudo sh instalar.sh
+
+Na primeira instalação, crie a conta administrativa no terminal. Use uma senha exclusiva de pelo menos 12 caracteres. Em atualizações, a base e a configuração existente do Nginx são preservadas. O instalador grava cópias da base e dos arquivos anteriores em /var/backups e informa a pasta. Fichas de uma versão estática precisam ser exportadas no navegador antigo e importadas.
+
+## Acesso e aceite
+
+O acesso padrão é local. Para usuários remotos com acesso SSH autorizado:
+
+    ssh -N -L 127.0.0.1:8080:127.0.0.1:8080 usuario@servidor-debian
+
+Com o túnel aberto, acesse http://127.0.0.1:8080. Para HTTPS direto, configure um servidor virtual Nginx com certificado válido e acesso restrito à rede autorizada. Preserve a limitação de login e a sobrescrita de X-Forwarded-Proto com $scheme. Mantenha Gunicorn em loopback e desative o log de URLs completas para evitar gravar pesquisas. O arquivo painel-registros.nginx.conf contém as diretivas do proxy padrão. Confira configurações Nginx já existentes antes do aceite.
+
+    sudo nginx -t
+    sudo systemctl status painel-registros --no-pager
+    curl --fail http://127.0.0.1:8080/healthz
+    /usr/bin/python3 -B verificar.py
+
+No navegador, confira login e saída, busca e paginação, abertura e edição de ficha, importação com uma linha inválida, fotos, CSV, Excel e PDF. Faça o aceite com dados fictícios em homologação. Confirme que a conta Consulta abre fichas e tem acesso negado para gravação e exportação. Desative uma conta de teste e confirme que a sessão perde acesso.
+
+## Contas, relatórios e auditoria
+
+Administradores podem criar, desativar e reativar contas, alterar perfis, redefinir senhas e encerrar sessões. Mantenha uma segunda conta administrativa individual para recuperação. Entregue credenciais iniciais por um canal institucional seguro.
+
+A busca devolve 50 resultados por página. O painel carrega a ficha completa sob demanda. O perfil Consulta tem acesso de leitura a todas as fichas e fotos. Exportações oficiais exigem autorização no servidor. O navegador monta Excel e CSV e abre o diálogo de impressão para PDF. As fotos ficam na base.
+
+O SQLite guarda ações administrativas, alterações de fichas, inclusão de fotos, importações e solicitações de exportação. Para consultar o histórico no servidor:
+
+    sudo sqlite3 -readonly /var/lib/painel-registros/painel.sqlite3 'SELECT created_at, actor, action, target FROM audit ORDER BY id DESC LIMIT 30;'
+
+## Backup e recuperação
+
+O timer cria uma cópia verificada por dia em /var/lib/painel-registros-backups. Após concluir um novo backup, elimina as cópias diárias com mais de 14 dias completos. Configure também uma cópia cifrada em armazenamento institucional fora do servidor. Verifique a primeira execução antes do aceite:
+
+    sudo systemctl start painel-registros-backup.service
+    sudo systemctl list-timers painel-registros-backup.timer
+    sudo journalctl -u painel-registros-backup.service -n 20 --no-pager
+    sudo ls -l /var/lib/painel-registros-backups
+
+Para ensaiar a recuperação, copie um backup para um diretório privado de homologação. O destino de backup.py deve ser novo:
+
+    umask 077
+    python3 backup.py /caminho/backup.sqlite3 ./restaurada.sqlite3
+    sqlite3 -readonly ./restaurada.sqlite3 'PRAGMA integrity_check; SELECT count(*) FROM records; SELECT count(*) FROM photos;'
+
+Compare as contagens e abra fichas e fotos na instância de homologação. Para recuperar a produção, pare painel-registros.service e o timer de backup. Preserve a base atual junto com seus arquivos auxiliares -wal e -shm, se existirem, em uma pasta privada. Prepare uma cópia verificada no mesmo sistema de arquivos, revogue as sessões com DELETE FROM sessions, atribua o proprietário painel-registros:painel-registros e o modo 0600, e mova a cópia para /var/lib/painel-registros/painel.sqlite3. Inicie novamente o serviço e o timer e confira /healthz, acesso e fotos. A versão anterior do código ignora a desativação de contas. Se precisar voltar a ela, faça o retorno em manutenção e preserve também os dados gravados depois do backup.
+
+## Operação
+
+    sudo journalctl -u painel-registros -n 50 --no-pager
+    sudo systemctl status painel-registros-backup.timer --no-pager
+
+Monitore a saúde do serviço e a idade da última cópia. A instituição deve definir as pessoas autorizadas, os prazos de guarda das fichas e backups e o processo de correção ou remoção.
