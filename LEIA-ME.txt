@@ -1,0 +1,57 @@
+# Painel de Registros para Debian
+
+## Instalação
+
+Em um Debian com systemd, copie o pacote para o servidor e execute em um terminal interativo:
+
+    tar -xzf painel-de-registros-debian.tar.gz
+    cd painel-debian
+    sudo sh instalar.sh
+
+O instalador usa os pacotes nginx, python3-flask, python3-pil e gunicorn do Debian. Na primeira instalação, ele pede o nome de usuário, a senha de pelo menos 12 caracteres e sua confirmação. Digite a senha quando solicitado. Os caracteres não aparecem no terminal. A primeira instalação começa sem registros, sem contas de exemplo e sem senha padrão.
+
+Se estiver substituindo a versão estática anterior, use o instalador completo. Substituir somente o index.html não instala o servidor de autenticação. Os dados que já estavam no armazenamento do navegador não são carregados pelo novo painel.
+
+## Uso
+
+No Debian, abra http://127.0.0.1:8080. Para usar em outro computador via SSH:
+
+    ssh -L 8080:127.0.0.1:8080 usuario@servidor-debian
+
+Com o túnel aberto, acesse http://127.0.0.1:8080 no seu navegador. A configuração fornecida escuta apenas no próprio servidor. Para acesso direto pela rede, configure o Nginx com domínio e TLS, mantendo o backend Gunicorn em 127.0.0.1:8189. No servidor virtual HTTPS, mantenha a diretiva que envia X-Forwarded-Proto com o valor de scheme e a limitação de tentativas em /api/login.
+
+Entre com a conta criada na instalação. No cabeçalho, abra Usuários e preencha o nome, a senha inicial e o perfil:
+
+- Consulta: pesquisa registros e abre fichas e faltas disciplinares.
+- Administrador: consulta, cadastra, edita, importa, exporta e cria usuários dos dois perfis.
+
+As permissões de leitura e alteração são verificadas no servidor. A conta de consulta não recebe os botões de exportação ou impressão no painel. Como a conta pode ler os dados, ainda pode copiar informações exibidas no navegador.
+
+## Fotos na ficha
+
+Na ficha, clique em Adicionar foto ou tatuagem. Selecione a categoria e anexe uma imagem. Em dispositivos compatíveis, Tirar foto com a câmera abre a captura diretamente.
+
+- Foto principal: aparece no cabeçalho da ficha. Ao salvar uma nova, ela substitui a anterior.
+- Trajetória na unidade: galeria com fotos e descrições de acompanhamento.
+- Tatuagem: informe a região do corpo e a descrição. A imagem é opcional.
+- Fotos diversas: galeria para outras imagens da ficha.
+
+O painel aceita JPEG, PNG e WebP de até 8 MB e 20 megapixels. Ele normaliza as imagens para JPEG, com até 1.800 pixels no lado maior, e descarta os metadados do arquivo de origem. As fotos são armazenadas na base do servidor. Elas não seguem nas planilhas Excel nem no relatório textual em PDF. Para copiá-las junto com os registros, faça backup da base SQLite.
+
+## Dados e manutenção
+
+A base fica em /var/lib/painel-registros/painel.sqlite3 e é compartilhada entre os usuários. Reexecutar o instalador preserva as contas e os registros que já estão nessa base.
+
+Para backup consistente, use o comando .backup da ferramenta sqlite3, ou pare o serviço antes de copiar a base. Guarde a cópia em um local com acesso restrito.
+
+Para verificar a instalação:
+
+    sudo nginx -t
+    sudo systemctl status painel-registros
+    sudo journalctl -u painel-registros -n 50 --no-pager
+
+Referências oficiais
+
+- https://flask.palletsprojects.com/en/stable/deploying/gunicorn/
+- https://packages.debian.org/stable/python3-flask
+- https://packages.debian.org/stable/gunicorn
