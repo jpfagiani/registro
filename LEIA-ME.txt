@@ -1,26 +1,37 @@
 # Painel de Registros para Debian
 
-## Instalação e atualização
+## Primeira instalação
 
-Use Debian 12 ou 13 com systemd. Transfira o ZIP ao servidor e extraia em um diretório privado. Em atualização, agende uma janela de manutenção, interrompa o uso do painel e mantenha uma cópia externa da base.
+Use Debian 12 ou 13 com systemd. Transfira o ZIP ao servidor e extraia em um diretório privado. 
 
     unzip painel-registros-producao.zip
     cd painel-registros
     sudo sh instalar.sh
 
-Na primeira instalação, crie a conta administrativa no terminal. Use uma senha exclusiva de pelo menos 12 caracteres. Em atualizações, a base e a configuração existente do Nginx são preservadas. O instalador grava cópias da base e dos arquivos anteriores em /var/backups e informa a pasta. Fichas de uma versão estática precisam ser exportadas no navegador antigo e importadas.
+Na primeira instalação, crie a conta administrativa no terminal. Use uma senha exclusiva de pelo menos 6 caracteres. Fichas de uma versão estática precisam ser exportadas no navegador antigo e importadas.
 
-## Acesso e aceite
+## Atualizar uma instalação existente
 
-O acesso padrão é local. Para usuários remotos com acesso SSH autorizado:
+Extraia o ZIP novo em uma pasta separada e execute, dentro dela:
 
-    ssh -N -L 127.0.0.1:8080:127.0.0.1:8080 usuario@servidor-debian
+    sudo sh atualizar.sh
 
-Com o túnel aberto, acesse http://127.0.0.1:8080. Para HTTPS direto, configure um servidor virtual Nginx com certificado válido e acesso restrito à rede autorizada. Preserve a limitação de login e a sobrescrita de X-Forwarded-Proto com $scheme. Mantenha Gunicorn em loopback e desative o log de URLs completas para evitar gravar pesquisas. O arquivo painel-registros.nginx.conf contém as diretivas do proxy padrão. Confira configurações Nginx já existentes antes do aceite.
+Faça isso em uma janela de manutenção. O script para o painel, verifica uma cópia da base e guarda os arquivos anteriores em /var/backups. Depois atualiza a aplicação, inicia o serviço e testa /healthz. O endereço, a porta, o certificado, a placa de rede e o Nginx permanecem como estavam. A atualização não pede a senha do administrador.
+
+Se alguma etapa falhar, o script tenta restaurar os arquivos do aplicativo e as unidades do serviço, preservando a base ativa e a cópia verificada. Use a seção de recuperação caso seja necessário restaurar a base. Se você ainda usa o endereço antigo em 127.0.0.1, configure o acesso por rede separadamente com sudo python3 rede.py a partir do pacote extraído, após confirmar que iproute2 e openssl estão instalados.
+
+## Acesso pelo Windows
+
+O instalador lista as interfaces ativas e pede interface, IP IPv4, máscara, DNS e porta HTTPS. A porta sugerida é 8091. Se estiver em uso, escolha outra. As portas 80, 8080 e 8443 ficam disponíveis para os serviços existentes. O Nginx escuta somente no IP escolhido e autoriza clientes da sub-rede informada pela máscara. O Gunicorn permanece em 127.0.0.1:8189.
+
+Se o IP e a máscara já estiverem configurados, aceite os valores atuais e deixe o DNS em branco para preservar a configuração de rede. Se o IP vier de DHCP, use uma reserva no servidor DHCP para manter o endereço. Para alterar IP, máscara ou DNS automaticamente, use o console local com uma interface gerenciada pelo NetworkManager. O instalador pede confirmação antes de ativar um novo perfil. Se o Debian usar ifupdown, systemd-networkd ou outro gerenciador, configure o endereço fixo e o DNS nele primeiro. Em seguida, execute o instalador usando o endereço ativo e deixando o DNS em branco.
+
+Abra no Windows o endereço exibido pelo instalador, por exemplo https://192.168.1.50:8091. Libere TCP 8091 (ou a porta escolhida) no firewall do Debian apenas para os computadores autorizados, se o firewall bloquear a conexão. Não encaminhe a porta no roteador para a internet.
+
+O instalador gera uma CA local e um certificado TLS com o IP do servidor. Transfira apenas o arquivo público ca.crt pelo canal administrativo e confira a impressão digital SHA-256 informada pelo instalador. No Windows, a equipe de TI deve importar essa CA em Autoridades de Certificação Raiz Confiáveis antes de usar o endereço. A chave privada do servidor permanece no Debian. O certificado do servidor tem validade de 365 dias. Planeje a renovação antes do vencimento. Para renovar a CA local, arquive a pasta TLS daquele IP fora do diretório de configuração, execute novamente o instalador e distribua a nova CA aos clientes autorizados. A instalação reutiliza os certificados presentes para o mesmo IP.
 
     sudo nginx -t
     sudo systemctl status painel-registros --no-pager
-    curl --fail http://127.0.0.1:8080/healthz
     /usr/bin/python3 -B verificar.py
 
 No navegador, confira login e saída, busca e paginação, abertura e edição de ficha, importação com uma linha inválida, fotos, CSV, Excel e PDF. Faça o aceite com dados fictícios em homologação. Confirme que a conta Consulta abre fichas e tem acesso negado para gravação e exportação. Desative uma conta de teste e confirme que a sessão perde acesso.

@@ -107,8 +107,8 @@ def token_hash(token):
 def validate_credentials(username, password):
     if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{2,49}", username):
         raise ValueError("Use de 3 a 50 letras sem acento, números, pontos, traços ou sublinhados no usuário.")
-    if not isinstance(password, str) or not 12 <= len(password) <= 256:
-        raise ValueError("A senha deve ter de 12 a 256 caracteres.")
+    if not isinstance(password, str) or not 6 <= len(password) <= 256:
+        raise ValueError("A senha deve ter de 6 a 256 caracteres.")
 
 
 def record_key(value):
@@ -567,7 +567,7 @@ def first_admin():
     while True:
         try:
             username = username_key(input("Primeiro usuário administrador: "))
-            password = getpass.getpass("Senha do administrador (mínimo de 12 caracteres): ")
+            password = getpass.getpass("Senha do administrador (mínimo de 6 caracteres): ")
             validate_credentials(username, password)
             if password != getpass.getpass("Confirme a senha: "):
                 raise ValueError("As senhas não coincidem.")

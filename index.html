@@ -248,7 +248,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   <div class="fields">
    <label>Usuário<input name="username" required minlength="3" maxlength="50" autocomplete="off"></label>
    <label>Perfil<select name="role"><option value="consulta">Consulta</option><option value="admin">Administrador</option></select></label>
-   <label class="wide">Senha inicial<input name="password" type="password" required minlength="12" maxlength="256" autocomplete="new-password"></label>
+   <label class="wide">Senha inicial<input name="password" type="password" required minlength="6" maxlength="256" autocomplete="new-password"></label>
   </div>
   <button class="primary">Criar usuário</button>
  </form>
@@ -258,7 +258,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   <label>Conta<select name="username" required></select></label>
   <label>Ação<select name="action"><option value="revoke">Encerrar sessões</option><option value="disable">Desativar conta</option><option value="enable">Reativar conta</option><option value="role">Alterar perfil</option><option value="password">Redefinir senha</option></select></label>
   <label id="manage-role" hidden>Novo perfil<select name="role"><option value="consulta">Consulta</option><option value="admin">Administrador</option></select></label>
-  <label id="manage-password" hidden>Nova senha<input name="password" type="password" minlength="12" maxlength="256" autocomplete="new-password"></label>
+  <label id="manage-password" hidden>Nova senha<input name="password" type="password" minlength="6" maxlength="256" autocomplete="new-password"></label>
  </div>
  <button class="primary">Aplicar</button>
 </form>
