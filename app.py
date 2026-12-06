@@ -127,7 +127,8 @@ def initialize():
         """)
         migrate_user_roles(db)
         db.execute("BEGIN IMMEDIATE")
-        for table, fields in (("photos", ("observed_on", "tattoo_phase")),
+        for table, fields in (("sessions", ("tab_hash",)),
+                              ("photos", ("observed_on", "tattoo_phase")),
                               ("records", ("created_at", "updated_at"))):
             present = {column["name"] for column in db.execute(f"PRAGMA table_info({table})")}
             for column in fields:
@@ -233,14 +234,15 @@ def authorize():
     if request.path == "/api/login" and request.method == "POST":
         return
     token = request.cookies.get(COOKIE, "")
-    if not 20 <= len(token) <= 128:
+    tab_token = request.headers.get("X-Painel-Tab", "")
+    if not 20 <= len(token) <= 128 or not re.fullmatch(r"[A-Za-z0-9_-]{43}", tab_token):
         abort(401, "Entre para acessar o painel.")
     g.token_hash = token_hash(token)
     with database() as db:
         g.user = db.execute(
             "SELECT users.* FROM users JOIN sessions ON sessions.user_id = users.id "
-            "WHERE sessions.token_hash = ? AND sessions.expires > ? AND NOT EXISTS (SELECT 1 FROM disabled_users WHERE user_id = users.id)",
-            (g.token_hash, int(time.time())),
+            "WHERE sessions.token_hash = ? AND sessions.tab_hash = ? AND sessions.expires > ? AND NOT EXISTS (SELECT 1 FROM disabled_users WHERE user_id = users.id)",
+            (g.token_hash, token_hash(tab_token), int(time.time())),
         ).fetchone()
     if g.user is None:
         abort(401, "Sessão encerrada. Entre novamente.")
@@ -254,7 +256,7 @@ def headers(response):
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Content-Security-Policy"] = (
         "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; "
-        "img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+        "img-src 'self' blob:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
     )
     if request.is_secure:
         response.headers["Strict-Transport-Security"] = "max-age=31536000"
@@ -310,14 +312,16 @@ def login():
             abort(401, "Usuário ou senha inválidos.")
         user = current
         token = secrets.token_urlsafe(32)
+        tab_token = secrets.token_urlsafe(32)
         now = int(time.time())
         db.execute("DELETE FROM sessions WHERE expires <= ?", (now,))
         previous = request.cookies.get(COOKIE, "")
         if 20 <= len(previous) <= 128:
             db.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash(previous),))
-        db.execute("INSERT INTO sessions VALUES (?, ?, ?)", (token_hash(token), user["id"], now + SESSION_SECONDS))
-    response = jsonify(profile(user))
-    response.set_cookie(COOKIE, token, max_age=SESSION_SECONDS, httponly=True,
+        db.execute("INSERT INTO sessions(token_hash, user_id, expires, tab_hash) VALUES (?, ?, ?, ?)",
+                   (token_hash(token), user["id"], now + SESSION_SECONDS, token_hash(tab_token)))
+    response = jsonify(dict(profile(user), tab_token=tab_token))
+    response.set_cookie(COOKIE, token, httponly=True,
                         samesite="Strict", secure=request.is_secure, path="/")
     return response
 

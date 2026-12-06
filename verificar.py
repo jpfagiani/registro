@@ -6,9 +6,24 @@ import unittest
 from pathlib import Path
 
 from PIL import Image
+from flask.testing import FlaskClient
 
 import app as painel
 from backup import copy_database
+
+
+class TabClient(FlaskClient):
+    tab_token = ""
+
+    def open(self, *args, **kwargs):
+        supplied = dict(kwargs.get("headers") or {})
+        if self.tab_token:
+            supplied.setdefault("X-Painel-Tab", self.tab_token)
+        kwargs["headers"] = supplied
+        response = super().open(*args, **kwargs)
+        if response.request.path == "/api/login" and response.status_code == 200:
+            self.tab_token = response.json["tab_token"]
+        return response
 
 
 class Smoke(unittest.TestCase):
@@ -36,6 +51,7 @@ class Smoke(unittest.TestCase):
                 self.assertEqual(db.execute("SELECT user_id FROM disabled_users").fetchone()[0], 2)
                 self.assertEqual(db.execute("SELECT user_id FROM sessions WHERE token_hash = 'legacy-session'").fetchone()[0], 1)
             painel.app.testing = True
+            painel.app.test_client_class = TabClient
             admin = painel.app.test_client()
             reader = painel.app.test_client()
             headers = {"X-Painel-Request": "1"}
@@ -51,6 +67,10 @@ class Smoke(unittest.TestCase):
             response = post(admin, "login", username="gestor", password="gestor-teste-longo")
             self.assertEqual(response.status_code, 200)
             self.assertIn("HttpOnly", response.headers["Set-Cookie"])
+            self.assertNotIn("Max-Age", response.headers["Set-Cookie"])
+            self.assertEqual(admin.get("/api/me").status_code, 200)
+            self.assertEqual(admin.get("/api/me", headers={"X-Painel-Tab": ""}).status_code, 401)
+            self.assertEqual(admin.get("/api/me", headers={"X-Painel-Tab": "a" * 43}).status_code, 401)
             self.assertEqual(admin.get("/api/record?key=legacy").json["version"], 2)
             self.assertEqual(post(admin, "users", username="leitor", password="leitor-teste-longo",
                                   role="consulta").status_code, 201)

@@ -1,6 +1,19 @@
 
 const byId = id => document.getElementById(id);
 let account = null;
+const tabKey = 'painel-registros-sessao-da-aba';
+let tabToken = '';
+try { tabToken = sessionStorage.getItem(tabKey) || ''; } catch {}
+function setTabToken(value) {
+ tabToken = value;
+ try {
+  if (value) sessionStorage.setItem(tabKey, value);
+  else sessionStorage.removeItem(tabKey);
+ } catch {}
+}
+function sessionHeaders() {
+ return tabToken ? {'X-Painel-Tab':tabToken} : {};
+}
 const loginForm = byId('login-form');
 const loginUser = byId('login-user');
 const loginPassword = byId('login-password');
@@ -26,10 +39,10 @@ class RequestError extends Error {
 }
 async function api(path, payload) {
 
- const headers = {'X-Painel-Request':'1'};
+ const headers = {'X-Painel-Request':'1', ...sessionHeaders()};
  const multipart = payload instanceof FormData;
  if (!multipart) headers['Content-Type'] = 'application/json';
- const options = payload === undefined ? {} : {
+ const options = payload === undefined ? {headers} : {
   method:'POST', headers, body:multipart ? payload : JSON.stringify(payload)
  };
  const response = await fetch('/api/' + path, options);
@@ -61,6 +74,7 @@ async function enterPanel(user) {
  setLoginView(true);
 }
 function leavePanel() {
+ setTabToken('');
  account = null;
  tableSequence++; lookupSequence++; rows.replaceChildren();
  resetExcelSelection();
@@ -70,7 +84,9 @@ function leavePanel() {
  editing = null;
  resetImport();
  byId('profile-name').textContent = '';
+ byId('profile-registration').textContent = '';
  byId('profile-fields').replaceChildren();
+ byId('profile-summary-fields').replaceChildren();
  for (const id of ['profile-incidents','profile-edit','profile-excel','profile-print','profile-pdf']) byId(id).onclick = null;
  lookup.value = '';
  search.value = locationFilter.value = group.value = '';
@@ -86,7 +102,9 @@ loginForm.onsubmit = async event => {
  const button = loginForm.querySelector('button[type="submit"]');
  button.disabled = true;
  try {
-  await enterPanel(await api('login', {username:loginUser.value, password:loginPassword.value}));
+  const {tab_token:token, ...user} = await api('login', {username:loginUser.value, password:loginPassword.value});
+  setTabToken(token);
+  await enterPanel(user);
  } catch (error) {
   loginError.textContent = error.message;
   loginPassword.value = '';
@@ -98,6 +116,7 @@ loginForm.onsubmit = async event => {
 byId('sign-out').onclick = async () => {
  try {
   await api('logout', {});
+  setTabToken('');
   window.location.replace('/');
  } catch (error) {
   if (error.status !== 401) displayError(error);
@@ -182,7 +201,30 @@ function displayError(error) {
   byId('home-status').textContent = error.message;
  } else showTableStatus(error.message);
 }
-const photoUrl = item => '/api/photos/' + item.id;
+const photoUrls = new Set();
+async function loadPhoto(item, image, link = null) {
+ const sequence = photoSequence;
+ try {
+  const response = await fetch('/api/photos/' + item.id, {headers:sessionHeaders()});
+  if (sequence !== photoSequence) return false;
+  if (response.status === 401) {
+   leavePanel();
+   loginError.textContent = 'Sessão encerrada. Entre novamente.';
+   return false;
+  }
+  if (!response.ok) throw new Error('Não foi possível carregar a foto.');
+  const blob = await response.blob();
+  if (sequence !== photoSequence) return false;
+  const url = URL.createObjectURL(blob);
+  photoUrls.add(url);
+  image.src = url;
+  if (link) link.href = url;
+  return true;
+ } catch {
+  if (sequence === photoSequence) photoStatus.textContent = 'Não foi possível carregar uma ou mais fotos.';
+  return false;
+ }
+}
 const profile = byId('profile');
 const alignProfileWidth = () => {
  const width = byId('panel-main').getBoundingClientRect().width;
@@ -218,6 +260,8 @@ let photoRow = null;
 let photoSequence = 0;
 function clearPhotos() {
  photoSequence++;
+ for (const url of photoUrls) URL.revokeObjectURL(url);
+ photoUrls.clear();
  photoRow = null;
  photoHeading.hidden = true;
  photoHeading.removeAttribute('src');
@@ -234,11 +278,14 @@ profile.addEventListener('close', clearPhotos);
 function renderPhotoCards(items) {
  const main = items.find(item => item.category === 'principal');
  if (main) {
-  photoHeading.src = photoUrl(main);
+
   byId('main-photo-date').textContent = main.observed_on ? observedDate(main.observed_on) : savedDate(main.created_at);
   byId('main-photo-date').title = datedLabel(main);
-  photoHeading.hidden = false;
-  byId('photo-placeholder').hidden = true;
+  loadPhoto(main, photoHeading).then(loaded => {
+   if (!loaded) return;
+   photoHeading.hidden = false;
+   byId('photo-placeholder').hidden = true;
+  });
   byId('main-photo-button').textContent = 'Trocar foto';
  }
  for (const [category, phase, label] of [...photoGroups, ['repercussao', '', 'Fotos de repercussão']]) {
@@ -260,7 +307,7 @@ function renderPhotoCards(items) {
    if (item.has_image) {
     const image = document.createElement('img');
     const link = document.createElement('a');
-    image.src = link.href = photoUrl(item);
+    loadPhoto(item, image, link);
     image.alt = item.description || label;
     image.loading = 'lazy';
     link.target = '_blank';
@@ -420,13 +467,16 @@ function openProfile(row, fromLookup = false) {
  const profileStatus = byId('profile-status');
  profileStatus.hidden = true;
  byId('profile-name').textContent = row.nome;
+ byId('profile-registration').textContent = row.matricula || '—';
 
  const facts = byId('profile-fields');
+ const summary = byId('profile-summary-fields');
  facts.replaceChildren();
- const labels = {matricula:'Matrícula', vulgo:'Vulgo', vinculo:'Facção', local:'Localização', funcao:'Função', repercussao:'Repercussão', informacoes:'Informações adicionais'};
+ summary.replaceChildren();
+ const labels = {vulgo:'Vulgo', funcao:'Função', vinculo:'Facção', local:'Localização', informacoes:'Informações adicionais', repercussao:'Repercussão'};
  for (const [field, label] of Object.entries(labels)) {
   const fact = document.createElement('div');
-  fact.className = field === 'informacoes' ? 'fact wide' : field === 'repercussao' ? 'fact fact-repercussion' : 'fact';
+  fact.className = 'fact fact-' + field;
   const term = document.createElement('dt');
   const value = document.createElement('dd');
   term.textContent = label;
@@ -434,7 +484,12 @@ function openProfile(row, fromLookup = false) {
   if (field === 'repercussao') appendRepercussion(value, text || '—');
   else value.append(text || '—');
   fact.append(term, value);
-  facts.append(fact);
+  if (field === 'informacoes' || field === 'repercussao') facts.append(fact);
+  else {
+   value.tabIndex = 0;
+   value.title = text || '—';
+   summary.append(fact);
+  }
  }
  byId('profile-incidents').onclick = () => openIncidents(row, true);
  byId('profile-edit').onclick = () => openEditor(row, fromLookup);
@@ -868,8 +923,9 @@ byId('table-excel').onclick = () => exportRecords('xlsx',{...tableFilters(),
 byId('print').onclick = () => exportRecords('pdf',tableFilters(),'Resultados da tabela');
 byId('export').onclick = () => exportRecords('csv',tableFilters(),'Resultados da tabela');
 setLoginView(false);
-api('me').then(enterPanel).catch(error => {
- if (error.status !== 401) loginError.textContent = 'Não foi possível conectar ao servidor. Atualize a página.';
+if (tabToken) api('me').then(enterPanel).catch(error => {
+ if (error.status === 401) setTabToken('');
+ else loginError.textContent = 'Não foi possível conectar ao servidor. Atualize a página.';
 });
 
 const noteForm = byId('note-form');
@@ -975,7 +1031,7 @@ backupForm.onsubmit = async event => {
  backupStatus.textContent = 'Preparando backup…';
  try {
   const response = await fetch('/api/backup/download', {method:'POST',
-   headers:{'Content-Type':'application/json','X-Painel-Request':'1'}, body:JSON.stringify({groups})});
+   headers:{'Content-Type':'application/json','X-Painel-Request':'1',...sessionHeaders()}, body:JSON.stringify({groups})});
   if (!response.ok) {
    if (response.status === 401) leavePanel();
    const failure = await response.json().catch(() => ({}));

@@ -114,3 +114,11 @@ Troque o IP pelo IPv4 existente no Debian. O script cria ou recupera a
 configuração do Nginx, valida o certificado e testa /healthz por HTTPS na VM.
 Depois teste a porta a partir do computador cliente. O teste local não valida
 as regras de firewall nem o acesso de outros computadores.
+
+
+## Sessão na aba
+
+Uma aba nova exige login, mesmo que o navegador ainda tenha o cookie. Recarregar
+a mesma aba mantém a sessão até seu vencimento. Use Sair para revogar a sessão
+imediatamente no servidor. Se o navegador restaurar a mesma aba com seus dados
+de sessão, ela poderá voltar autenticada até o vencimento.

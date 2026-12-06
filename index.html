@@ -231,8 +231,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
  #editor .editor-function textarea{height:42px;min-height:42px}
  #editor .editor-long{grid-column:span 6}
 }
-#profile-fields .fact-repercussion{grid-column:1/-1}
-#profile-fields .fact-repercussion a{overflow-wrap:anywhere}
+
+
 /* Filtros da tabela */
 #management .toolbar{display:grid;grid-template-columns:minmax(190px,2.5fr) repeat(2,minmax(110px,1fr)) auto;align-items:end}
 #management .toolbar label{min-width:0}
@@ -241,6 +241,26 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 @media(max-width:680px){#management .toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}#management .toolbar label:first-child{grid-column:1/-1}#management .toolbar #clear{justify-self:start}}
 @media(max-width:400px){#management .toolbar{grid-template-columns:minmax(0,1fr)}}
 @media print{#management .toolbar{display:none!important}}
+/* Ficha de consulta com a mesma organização do editor */
+.profile-registration{margin:0;min-width:0}
+.profile-registration .fact{margin:0;padding:12px 15px;background:var(--white)}
+.profile-registration dd{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#profile-fields .fact-informacoes,#profile-fields .fact-repercussao{grid-column:1/-1}
+@media(min-width:850px){
+ .profile-content .profile-heading{grid-template-columns:auto minmax(0,1fr) minmax(0,23%)}
+ #profile-fields{grid-template-columns:minmax(0,2fr) minmax(0,4fr) minmax(0,3fr) minmax(0,3fr)}
+}
+@media(max-width:849px){
+ .profile-registration{grid-column:2}
+ #profile-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:520px){#profile-fields{grid-template-columns:minmax(0,1fr)}}
+/* Faixa única de dados principais da ficha */
+#profile-summary-fields{display:grid;grid-template-columns:minmax(105px,2fr) minmax(190px,4fr) minmax(110px,3fr) minmax(145px,3fr);gap:12px;margin:14px 0;overflow-x:auto;scrollbar-width:thin}
+#profile-summary-fields .fact{height:76px;min-width:0;margin:0;padding:10px 12px;overflow:hidden}
+#profile-summary-fields :is(dt,dd){white-space:nowrap}
+#profile-summary-fields dd{overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;min-height:26px}
+#profile-summary-fields dd:focus-visible{outline:2px solid var(--link);outline-offset:2px}
 </style>
 </head>
 <body>
@@ -327,8 +347,12 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   <span id="photo-placeholder" class="photo-placeholder">Sem foto</span>
   <small id="main-photo-date" class="muted"></small>
   <button id="main-photo-button" type="button">Adicionar foto</button>
- </div><div><div class="muted">Ficha individual</div><h2 id="profile-name"></h2></div></div>
+ </div>
+ <div><div class="muted">Ficha individual</div><h2 id="profile-name"></h2></div>
+ <dl class="profile-registration"><div class="fact"><dt>Matrícula</dt><dd id="profile-registration"></dd></div></dl>
+</div>
 <p id="record-dates" class="muted"></p>
+<dl id="profile-summary-fields" aria-label="Dados principais da ficha"></dl>
 <dl id="profile-fields" class="fields"></dl>
 <section id="repercussion-media" aria-label="Fotos de repercussão"></section>
 <section class="photo-group profile-notes" aria-labelledby="notes-title">
