@@ -680,9 +680,9 @@ photoImportDialog.addEventListener('cancel', event => { if (photoImportBusy) eve
 photoImportDialog.addEventListener('close', () => { photoImportForm.reset(); resetPhotoImport(); });
 photoImportFile.onchange = resetPhotoImport;
 photoImportReplace.onchange = () => setPhotoImportBusy(false);
-function photoZipPayload(mode) {
+function photoArchivePayload(mode) {
  const data = new FormData();
- data.set('zip', photoImportFile.files[0]);
+ data.set('archive', photoImportFile.files[0]);
  data.set('mode', mode);
  return data;
 }
@@ -691,10 +691,10 @@ photoImportForm.onsubmit = async event => {
  if (photoImportBusy || !photoImportFile.files[0]) return;
  resetPhotoImport();
  if (photoImportFile.files[0].size > 23 * 1024 * 1024) {
-  photoImportStatus.textContent = 'Divida o lote em arquivos ZIP de até 23 MB.';
+  photoImportStatus.textContent = 'Divida o lote em arquivos de até 23 MB.';
   return;
  }
- const data = photoZipPayload('preview');
+ const data = photoArchivePayload('preview');
  setPhotoImportBusy(true);
  photoImportStatus.textContent = 'Conferindo arquivos e matrículas…';
  try {
@@ -716,7 +716,7 @@ photoImportForm.onsubmit = async event => {
 };
 photoImportCommit.onclick = async () => {
  if (photoImportBusy || !photoImportPlan) return;
- const data = photoZipPayload('commit');
+ const data = photoArchivePayload('commit');
  data.set('plan', photoImportPlan.plan);
  if (photoImportReplace.checked) data.set('replace', '1');
  setPhotoImportBusy(true);

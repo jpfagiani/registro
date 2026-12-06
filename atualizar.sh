@@ -32,6 +32,11 @@ if ! flock -n 9; then
     exit 1
 fi
 
+if ! /usr/bin/python3 -c 'import libarchive' >/dev/null 2>&1; then
+    apt-get update
+    apt-get install -y python3-libarchive-c
+fi
+
 health() {
     attempt=0
     until curl --noproxy '*' -fsS --max-time 3 http://127.0.0.1:8189/healthz >/dev/null; do

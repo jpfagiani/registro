@@ -12,7 +12,7 @@ fi
 
 cd "$(dirname "$0")"
 apt-get update
-apt-get install -y nginx python3-flask python3-pil gunicorn curl sqlite3 iproute2 openssl
+apt-get install -y nginx python3-flask python3-pil python3-libarchive-c gunicorn curl sqlite3 iproute2 openssl
 
 if ! id painel-registros >/dev/null 2>&1; then
     useradd --system --user-group --home-dir /var/lib/painel-registros --shell /usr/sbin/nologin painel-registros

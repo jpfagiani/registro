@@ -780,44 +780,117 @@ def normalize_photo_bytes(raw):
         abort(400, "Use uma foto válida em JPEG, PNG ou WebP.")
 
 
-PHOTO_ZIP_NAME = re.compile(r"([^#]{1,64})#([1-9][0-9]{0,5})?\.(?:jpe?g|png|webp)", re.IGNORECASE)
+PHOTO_ARCHIVE_NAME = re.compile(r"([^#]{1,64})#([1-9][0-9]{0,5})?\.(?:jpe?g|png|webp)", re.IGNORECASE)
+PHOTO_ARCHIVE_LIMIT = 23 * 1024 * 1024
+PHOTO_ARCHIVE_UNPACKED_LIMIT = 40 * 1024 * 1024
+RAR4_SIGNATURE = b"Rar!\x1a\x07\x00"
+RAR5_SIGNATURE = b"Rar!\x1a\x07\x01\x00"
 
 
-def photos_from_zip(upload):
-    if upload is None:
-        abort(400, "Selecione um arquivo ZIP.")
+def check_photo_archive_limits(count, unpacked):
+    if count > 80 or unpacked > PHOTO_ARCHIVE_UNPACKED_LIMIT:
+        abort(413, "Divida o lote em arquivos de até 80 itens e 40 MB descompactados.")
+
+
+def photo_candidate(filename, size, read_image, unsupported=None):
+    if isinstance(filename, bytes):
+        filename = filename.decode("utf-8", errors="replace")
+    name = (filename or "").replace(chr(92), "/").rsplit("/", 1)[-1]
+    item = {"arquivo": name[:180], "status": "ignorado"}
+    match = PHOTO_ARCHIVE_NAME.fullmatch(name)
+    if not match:
+        item["motivo"] = "Nome fora do padrão matrícula# ou matrícula#número."
+    elif unsupported:
+        item["motivo"] = unsupported
+    elif size < 0 or size > PHOTO_LIMIT:
+        item["motivo"] = "A imagem deve ter até 8 MB."
+    else:
+        try:
+            item["image"] = normalize_photo_bytes(read_image())
+            item["matricula"] = match[1].strip()
+            item["indice"] = match[2] or ""
+        except HTTPException as error:
+            item["motivo"] = error.description
+    return item
+
+
+def photos_from_zip(stream):
+    def read_image(archive, entry):
+        try:
+            with archive.open(entry) as source:
+                return source.read(PHOTO_LIMIT + 1)
+        except (BadZipFile, RuntimeError, OSError, ValueError, zlib.error):
+            abort(400, "Imagem danificada no ZIP.")
+
     try:
-        with ZipFile(upload.stream) as archive:
+        with ZipFile(stream) as archive:
             files = [entry for entry in archive.infolist() if not entry.is_dir()]
-            if len(files) > 80 or sum(entry.file_size for entry in files) > 40 * 1024 * 1024:
-                abort(413, "Divida o lote em ZIPs de até 80 arquivos e 40 MB descompactados.")
-            candidates = []
-            for entry in files:
-                name = entry.filename.replace(chr(92), "/").rsplit("/", 1)[-1]
-                result = {"arquivo": name[:180], "status": "ignorado"}
-                match = PHOTO_ZIP_NAME.fullmatch(name)
-                if not match:
-                    result["motivo"] = "Nome fora do padrão matrícula# ou matrícula#número."
-                elif entry.flag_bits & 1 or entry.compress_type not in (ZIP_STORED, ZIP_DEFLATED):
-                    result["motivo"] = "Arquivo criptografado ou compactação incompatível."
-                elif entry.file_size > PHOTO_LIMIT:
-                    result["motivo"] = "A imagem deve ter até 8 MB."
-                else:
-                    try:
-                        with archive.open(entry) as source:
-                            result["image"] = normalize_photo_bytes(source.read(PHOTO_LIMIT + 1))
-                        result["matricula"] = match[1].strip()
-                        result["indice"] = match[2] or ""
-                    except HTTPException as error:
-                        result["motivo"] = error.description
-                    except (BadZipFile, RuntimeError, OSError, ValueError, zlib.error):
-                        result["motivo"] = "Imagem danificada no ZIP."
-                candidates.append(result)
-            if not candidates:
-                abort(400, "O ZIP não contém arquivos.")
-            return candidates
+            check_photo_archive_limits(len(files), sum(entry.file_size for entry in files))
+            return [photo_candidate(
+                entry.filename, entry.file_size, lambda: read_image(archive, entry),
+                "Arquivo criptografado ou compactação incompatível."
+                if entry.flag_bits & 1 or entry.compress_type not in (ZIP_STORED, ZIP_DEFLATED) else None
+            ) for entry in files]
     except (BadZipFile, OSError, ValueError):
         abort(400, "O arquivo ZIP é inválido ou está danificado.")
+
+
+def photos_from_rar(content, format_name):
+    try:
+        from libarchive import memory_reader
+        from libarchive.exception import ArchiveError
+    except (ImportError, OSError):
+        abort(503, "O suporte a RAR requer o pacote python3-libarchive-c no servidor.")
+
+    def read_image(entry):
+        image = bytearray()
+        for chunk in entry.get_blocks():
+            if len(image) + len(chunk) > PHOTO_LIMIT:
+                abort(413, "A foto deve ter até 8 MB.")
+            image.extend(chunk)
+        return bytes(image)
+
+    candidates, unpacked = [], 0
+    try:
+        with memory_reader(content, format_name=format_name, filter_name="none") as archive:
+            for entry in archive:
+                if entry.isdir:
+                    continue
+                size = entry.size if entry.size is not None else -1
+                unpacked += max(size, 0)
+                check_photo_archive_limits(len(candidates) + 1, unpacked)
+                regular = entry.isreg and not entry.islnk
+                candidates.append(photo_candidate(
+                    entry.pathname, size, lambda: read_image(entry),
+                    None if regular else "O item não é um arquivo de imagem regular."
+                ))
+    except (ArchiveError, OSError, ValueError, TypeError):
+        abort(400, "O RAR é inválido, está protegido por senha ou precisa de outro volume.")
+    return candidates
+
+
+def photos_from_archive(upload):
+    if upload is None:
+        abort(400, "Selecione um arquivo ZIP ou RAR.")
+    stream = upload.stream
+    signature = stream.read(8)
+    if signature.startswith((RAR4_SIGNATURE, RAR5_SIGNATURE)):
+        stream.seek(0)
+        content = stream.read(PHOTO_ARCHIVE_LIMIT + 1)
+        if len(content) > PHOTO_ARCHIVE_LIMIT:
+            abort(413, "Divida o lote em arquivos de até 23 MB.")
+        candidates = photos_from_rar(content, "rar5" if signature == RAR5_SIGNATURE else "rar")
+    else:
+        if not signature.startswith((b"PK\x03\x04", b"PK\x05\x06")):
+            abort(400, "Envie um arquivo ZIP ou RAR válido.")
+        stream.seek(0, os.SEEK_END)
+        if stream.tell() > PHOTO_ARCHIVE_LIMIT:
+            abort(413, "Divida o lote em arquivos de até 23 MB.")
+        stream.seek(0)
+        candidates = photos_from_zip(stream)
+    if not candidates:
+        abort(400, "O arquivo compactado está vazio.")
+    return candidates
 
 
 def plan_photo_import(db, candidates):
@@ -859,7 +932,7 @@ def plan_photo_import(db, candidates):
         if previous and image == previous["image"]:
             item["motivo"] = "Imagem já cadastrada."
         elif category == "tatuagem" and signature in seen_tattoos:
-            item["motivo"] = "Imagem repetida no ZIP para a mesma ficha."
+            item["motivo"] = "Imagem repetida no arquivo para a mesma ficha."
         else:
             item["status"] = "substituir" if previous else "novo"
             if category == "tatuagem":
@@ -880,7 +953,7 @@ def import_photo_zip():
     mode = request.form.get("mode", "preview")
     if mode not in ("preview", "commit"):
         abort(400, "Etapa de importação inválida.")
-    candidates = photos_from_zip(request.files.get("zip"))
+    candidates = photos_from_archive(request.files.get("archive") or request.files.get("zip"))
     with database() as db:
         db.execute("BEGIN IMMEDIATE" if mode == "commit" else "BEGIN")
         digest = plan_photo_import(db, candidates)
@@ -889,7 +962,7 @@ def import_photo_zip():
             return jsonify(plan=digest, items=[{key: item[key] for key in public_fields if key in item}
                                               for item in candidates])
         if request.form.get("plan") != digest:
-            abort(409, "O ZIP ou os destinos mudaram. Gere a prévia novamente.")
+            abort(409, "O arquivo ou os destinos mudaram. Gere a prévia novamente.")
         replace = request.form.get("replace") == "1"
         total = 0
         for item in candidates:

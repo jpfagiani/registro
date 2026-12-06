@@ -462,13 +462,13 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <dialog id="details" aria-labelledby="details-title"><h2 id="details-title">Faltas disciplinares</h2><p id="detail-name"></p><div id="detail-text"></div><form method="dialog"><button id="detail-back">Voltar</button></form></dialog>
 <dialog id="photo-import-dialog" aria-labelledby="photo-import-title">
  <h2 id="photo-import-title">Importar fotos por matrícula</h2>
- <p>Envie um ZIP. Use <strong>123456#.jpg</strong> para a foto principal e <strong>123456#1.jpg</strong>, <strong>123456#2.png</strong> para tatuagens.</p>
+ <p>Envie um ZIP ou RAR. Use <strong>123456#.jpg</strong> para a foto principal e <strong>123456#1.jpg</strong>, <strong>123456#2.png</strong> para tatuagens.</p>
  <form id="photo-import-form">
-  <label>Arquivo ZIP<input id="photo-import-file" type="file" accept=".zip,application/zip" required></label>
+  <label>Arquivo ZIP ou RAR<input id="photo-import-file" type="file" accept=".zip,.rar,application/zip,application/vnd.rar,application/x-rar-compressed" required></label>
   <p id="photo-import-status" role="status"></p>
   <ul id="photo-import-review" hidden></ul>
   <label id="photo-import-replace-label" hidden><input id="photo-import-replace" type="checkbox"> Substituir as fotos principais indicadas na prévia</label>
-  <div class="actions"><button type="submit" id="photo-import-preview">Conferir ZIP</button><button type="button" class="primary" id="photo-import-commit" disabled>Importar fotos</button><button type="button" id="photo-import-close">Fechar</button></div>
+  <div class="actions"><button type="submit" id="photo-import-preview">Conferir arquivo</button><button type="button" class="primary" id="photo-import-commit" disabled>Importar fotos</button><button type="button" id="photo-import-close">Fechar</button></div>
  </form>
 </dialog>
 <dialog id="import-dialog" aria-labelledby="import-title">
