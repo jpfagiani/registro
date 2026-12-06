@@ -142,7 +142,8 @@ o lote. O histórico de auditoria e backups feitos anteriormente são preservado
 
 No formulário da ficha, preencha os campos da falta usando Tab para avançar:
 data, comunicado de evento, descrição, tipo, situação e procedência. Com
-Adicionar falta, o foco passa para a data da nova ocorrência. As faltas antigas
+Adicionar, o foco passa para a data da nova ocorrência. Para remover, marque
+as faltas e clique em Remover. A remoção só é gravada ao salvar a ficha. As faltas antigas
 em texto ficam em Faltas cadastradas em texto e ainda aparecem na consulta.
 No Excel e CSV, a coluna Faltas disciplinares estruturadas é usada para
 reimportar esses campos. O PDF apresenta as faltas em texto legível.

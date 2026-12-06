@@ -57,7 +57,7 @@ async function api(path, payload) {
  return data;
 }
 const roleLabel = role => ({admin:'Administrador', editor:'Editor', consulta:'Consulta'})[role];
-const recordControls = ['home-new','home-import','home-excel','home-pdf','table-import','new','print','table-excel','export','profile-edit','profile-excel','profile-print','profile-pdf'];
+const recordControls = ['home-new','home-import','home-excel','home-pdf','table-import','new','table-export','profile-edit','profile-export','profile-print'];
 function applyRole() {
  const isAdmin = account?.role === 'admin';
  byId('manage-users').hidden = byId('backup-open').hidden = byId('selection-management').hidden = !isAdmin;
@@ -88,7 +88,7 @@ function leavePanel() {
  byId('profile-registration').textContent = '';
  byId('profile-fields').replaceChildren();
  byId('profile-summary-fields').replaceChildren();
- for (const id of ['profile-incidents','profile-edit','profile-excel','profile-print','profile-pdf']) byId(id).onclick = null;
+ for (const id of ['profile-incidents','profile-edit','profile-export','profile-print','profile-export-xlsx','profile-export-pdf']) byId(id).onclick = null;
  lookup.value = '';
  search.value = locationFilter.value = group.value = '';
  stateFilter.value = 'todos';
@@ -522,8 +522,12 @@ function openProfile(row, fromLookup = false) {
  }
  byId('profile-incidents').onclick = () => openIncidents(row, true);
  byId('profile-edit').onclick = () => openEditor(row, fromLookup);
- byId('profile-excel').onclick = () => exportRecords('xlsx', {key:row.key}, 'Ficha individual', profileStatus);
- byId('profile-print').onclick = byId('profile-pdf').onclick = () => exportRecords('pdf', {key:row.key}, 'Ficha individual', profileStatus);
+ const exportDialog = byId('profile-export-dialog');
+ const exportProfile = format => exportRecords(format, {key:row.key}, 'Ficha individual', profileStatus);
+ byId('profile-export').onclick = () => exportDialog.showModal();
+ byId('profile-export-xlsx').onclick = () => { exportDialog.close(); exportProfile('xlsx'); };
+ byId('profile-export-pdf').onclick = () => { exportDialog.close(); exportProfile('pdf'); };
+ byId('profile-print').onclick = () => exportProfile('pdf');
  if (!profile.open) {
   alignProfileWidth();
   profile.showModal();
@@ -936,26 +940,39 @@ managementForm.onsubmit = async event => {
 const incidentEditor = byId('editor-incidents-list');
 const incidentTemplate = byId('editor-incident-template');
 const addIncidentButton = byId('editor-add-incident');
+const removeIncidentButton = byId('editor-remove-incidents');
+const incidentSelectionStatus = byId('editor-incident-selection');
+const selectedIncidents = () => [...incidentEditor.querySelectorAll('.editor-incident-check:checked')];
+function updateIncidentSelection() {
+ const count = selectedIncidents().length;
+ removeIncidentButton.disabled = count === 0;
+ incidentSelectionStatus.hidden = count === 0;
+ incidentSelectionStatus.textContent = count + (count === 1 ? ' falta selecionada.' : ' faltas selecionadas.');
+}
 function updateIncidentLabels() {
  [...incidentEditor.children].forEach((entry,index) => {
-  entry.querySelector('legend').textContent = 'Falta ' + (index + 1);
-  entry.querySelector('button').setAttribute('aria-label', 'Remover falta ' + (index + 1));
+  const number = index + 1;
+  entry.querySelector('legend span').textContent = 'Falta ' + number;
+  entry.querySelector('.editor-incident-check').setAttribute('aria-label', 'Selecionar falta ' + number);
  });
  addIncidentButton.disabled = incidentEditor.children.length >= 100;
+ updateIncidentSelection();
 }
 function appendIncident(values = {}, focus = false) {
  const fieldset = incidentTemplate.content.firstElementChild.cloneNode(true);
  for (const input of fieldset.querySelectorAll('[data-incident]')) input.value = values[input.dataset.incident] || '';
- fieldset.querySelector('button').onclick = () => {
-  const neighbor = fieldset.nextElementSibling || fieldset.previousElementSibling;
-  fieldset.remove();
-  updateIncidentLabels();
-  (neighbor?.querySelector('input') || addIncidentButton).focus();
- };
  incidentEditor.append(fieldset);
  updateIncidentLabels();
- if (focus) fieldset.querySelector('input').focus();
+ if (focus) fieldset.querySelector('[data-incident="data"]').focus();
 }
+incidentEditor.addEventListener('change', event => {
+ if (event.target.matches('.editor-incident-check')) updateIncidentSelection();
+});
+removeIncidentButton.onclick = () => {
+ for (const checkbox of selectedIncidents()) checkbox.closest('fieldset').remove();
+ updateIncidentLabels();
+ addIncidentButton.focus();
+};
 function loadIncidentEditor(value) {
  incidentEditor.replaceChildren();
  for (const row of readIncidents(value)) appendIncident(row);
@@ -1077,10 +1094,17 @@ async function exportRecords(format, filters, scope, status) {
 }
 byId('home-excel').onclick = showTable;
 byId('home-pdf').onclick = () => exportRecords('pdf',{},'Todos os registros');
-byId('table-excel').onclick = () => exportRecords('xlsx',{...tableFilters(),
- [excelAll ? 'excluded' : 'keys']:[...excelKeys]},'Registros selecionados');
-byId('print').onclick = () => exportRecords('pdf',tableFilters(),'Resultados da tabela');
-byId('export').onclick = () => exportRecords('csv',tableFilters(),'Resultados da tabela');
+const tableExportDialog = byId('table-export-dialog');
+byId('table-export').onclick = () => tableExportDialog.showModal();
+function exportTable(format) {
+ const filters = tableFilters();
+ if (format === 'xlsx') filters[excelAll ? 'excluded' : 'keys'] = [...excelKeys];
+ tableExportDialog.close();
+ exportRecords(format, filters, format === 'xlsx' ? 'Registros selecionados' : 'Resultados da tabela');
+}
+byId('table-excel').onclick = () => exportTable('xlsx');
+byId('table-export-pdf').onclick = () => exportTable('pdf');
+byId('table-export-csv').onclick = () => exportTable('csv');
 setLoginView(false);
 if (tabToken) api('me').then(enterPanel).catch(error => {
  if (error.status === 401) setTabToken('');

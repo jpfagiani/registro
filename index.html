@@ -255,7 +255,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 #profile-summary-fields dd:focus-visible{outline:2px solid var(--link);outline-offset:2px}
 #profile-summary-fields .fact-funcao dd{height:36px;margin-top:2px;line-height:18px;white-space:pre-wrap;overflow-wrap:anywhere;overflow-x:hidden;overflow-y:auto}
 /* Situação e ações administrativas */
-.management-bar{display:flex;justify-content:space-between;align-items:end;gap:10px;flex-wrap:wrap;padding:0 22px 12px}
+.management-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 22px}
+.management-bar label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.management-bar .actions{gap:8px}
+.management-bar .table-count{margin-inline-start:auto;text-align:right;white-space:nowrap}
+@media(max-width:420px){.management-bar .table-count{white-space:normal}}
 .management-bar select{min-width:120px}
 .inactive-label{display:inline-block;margin-top:5px;padding:3px 7px;border-radius:6px;background:var(--paper);color:var(--muted);font-size:12px;font-weight:650}
 .danger-action{color:var(--danger);border-color:var(--danger)}
@@ -268,7 +272,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 #editor .editor-incident legend{font-weight:650;padding:0 6px}
 #editor .editor-incident-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,2.15fr);gap:9px}
 #editor .editor-incident-grid :is(input,select,textarea){width:100%;min-width:0;height:44px}
-#editor .editor-remove-incident,#editor-legacy-incidents{margin-top:9px}
+#editor .editor-incident-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:9px}
+#editor .editor-incident-choice{display:flex;align-items:center;gap:7px}
+#editor .editor-incident-choice .editor-incident-check{width:16px;height:16px;min-height:0;margin:0;padding:0;accent-color:var(--link)}
+#editor #editor-incident-selection{margin:8px 0 0}
+#editor-legacy-incidents{margin-top:9px}
 #editor-legacy-incidents label{margin-top:8px}
 @media(max-width:720px){#editor .editor-incident-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:460px){#editor .editor-incident-grid{grid-template-columns:minmax(0,1fr)}}
@@ -320,7 +328,6 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <label>Facção<select id="group"></select></label>
 <button id="clear">Limpar filtros</button>
 </div>
-<div class="summary"><strong id="count" aria-live="polite"></strong><div class="actions"><button id="print">Relatório em PDF</button><button id="table-excel" disabled>Exportar Excel</button><button id="export">Exportar CSV</button></div></div>
 <div class="management-bar">
  <label>Situação<select id="record-state"><option value="todos">Todos</option><option value="ativo">Ativos</option><option value="inativo">Inativos</option></select></label>
  <div class="actions" id="selection-management" hidden>
@@ -328,6 +335,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   <button id="selection-reactivate" disabled>Reativar selecionados</button>
   <button class="danger-action" id="selection-delete" disabled>Excluir selecionados</button>
  </div>
+ <button id="table-export" aria-haspopup="dialog">Exportar</button>
+ <strong id="count" class="table-count" aria-live="polite"></strong>
 </div>
 <div class="table-wrap" tabindex="0" aria-label="Tabela de registros"><table>
 
@@ -359,7 +368,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <section class="editor-incidents" aria-labelledby="editor-incidents-title">
  <h3 id="editor-incidents-title">Faltas disciplinares</h3>
  <div id="editor-incidents-list"></div>
- <button type="button" id="editor-add-incident">Adicionar falta</button>
+ <div class="editor-incident-actions">
+  <button type="button" id="editor-add-incident">Adicionar</button>
+  <button type="button" id="editor-remove-incidents" disabled>Remover</button>
+ </div>
+ <p id="editor-incident-selection" role="status" hidden></p>
  <details id="editor-legacy-incidents" hidden>
   <summary>Faltas cadastradas em texto</summary>
   <label>Texto anterior<textarea name="ocorrencias" maxlength="30000"></textarea></label>
@@ -368,7 +381,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 </div><button type="button" id="edit-review" hidden>Conferir versão atual</button><p id="error" role="alert"></p></div><div class="actions editor-actions"><button class="primary">Salvar registro</button><button type="button" id="cancel">Cancelar</button></div></form></dialog>
 <template id="editor-incident-template">
  <fieldset class="editor-incident">
-  <legend></legend>
+  <legend><label class="editor-incident-choice"><input type="checkbox" class="editor-incident-check"><span></span></label></legend>
   <div class="editor-incident-grid">
    <label>Data da falta<input type="date" data-incident="data"></label>
    <label>Comunicado de evento<input type="text" data-incident="comunicado" maxlength="200"></label>
@@ -381,7 +394,6 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
    </select></label>
    <label>Procedência da falta<input type="text" data-incident="procedencia" maxlength="500"></label>
   </div>
-  <button type="button" class="editor-remove-incident">Remover falta</button>
  </fieldset>
 </template>
 <dialog id="profile" data-layout="largura-do-painel" aria-labelledby="profile-name">
@@ -412,7 +424,26 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 </section>
 <p id="profile-status" class="muted" role="status" hidden></p>
 </div>
-<div class="actions profile-actions"><button class="primary" id="profile-incidents">Ver faltas disciplinares</button><button id="profile-edit">Editar ficha</button><button id="profile-excel">Exportar Excel</button><button id="profile-print">Imprimir</button><button id="profile-pdf">Salvar em PDF</button><button id="profile-state" hidden>Inativar</button><button id="profile-delete" class="danger-action" hidden>Excluir</button><form method="dialog"><button id="profile-back">Voltar</button></form></div>
+<div class="actions profile-actions"><button class="primary" id="profile-incidents">Ver faltas disciplinares</button><button id="profile-edit">Editar</button><button id="profile-export" aria-haspopup="dialog">Exportar</button><button id="profile-print">Imprimir</button><button id="profile-state" hidden>Inativar</button><button id="profile-delete" class="danger-action" hidden>Excluir</button><form method="dialog"><button id="profile-back">Voltar</button></form></div>
+</dialog>
+<dialog id="table-export-dialog" aria-labelledby="table-export-title">
+ <h2 id="table-export-title">Exportar registros</h2>
+ <p>PDF e CSV usam os filtros atuais. O Excel exporta as fichas marcadas.</p>
+ <div class="actions">
+  <button type="button" id="table-export-pdf">PDF</button>
+  <button type="button" id="table-excel" disabled>Excel</button>
+  <button type="button" id="table-export-csv">CSV</button>
+  <form method="dialog"><button>Voltar</button></form>
+ </div>
+</dialog>
+<dialog id="profile-export-dialog" aria-labelledby="profile-export-title">
+ <h2 id="profile-export-title">Exportar ficha</h2>
+ <p>Para PDF, escolha Salvar como PDF no diálogo de impressão.</p>
+ <div class="actions">
+  <button type="button" class="primary" id="profile-export-xlsx">Excel</button>
+  <button type="button" id="profile-export-pdf">PDF</button>
+  <form method="dialog"><button>Voltar</button></form>
+ </div>
 </dialog>
 <dialog id="record-management-dialog" aria-labelledby="record-management-title">
  <h2 id="record-management-title">Gerenciar fichas</h2>
