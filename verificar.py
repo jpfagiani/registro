@@ -27,7 +27,7 @@ class Smoke(unittest.TestCase):
                 db.execute("CREATE TABLE disabled_users (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE)")
                 db.execute("CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL "
                            "REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL)")
-                db.execute("INSERT INTO users VALUES (2, 'legado', 'exemplo', 'consulta')")
+                db.execute("INSERT INTO users VALUES (2, 'legado', ?, 'consulta')", (painel.password_hash('senha-legado'),))
                 db.execute("INSERT INTO disabled_users VALUES (2)")
                 db.execute("INSERT INTO sessions VALUES ('legacy-session', 1, 4102444800)")
             painel.initialize()
@@ -150,6 +150,33 @@ class Smoke(unittest.TestCase):
             self.assertEqual(post(editor, "users/manage", username="gestor", action="revoke").status_code, 403)
             self.assertEqual(post(admin, "users/manage", username="editor", action="role", role="consulta").status_code, 200)
             self.assertEqual(editor.get("/api/me").status_code, 401)
+
+            selection = post(admin, "exports", format="xlsx", keys=["ab-001"]).json["rows"]
+            self.assertEqual([item["matricula"] for item in selection], ["AB-001"])
+            selection = post(admin, "exports", format="xlsx", local="B", excluded=["ab-001"]).json["rows"]
+            self.assertEqual(selection, [])
+            self.assertEqual(post(reader, "backup/download", groups=["fichas"]).status_code, 403)
+            with post(admin, "backup/download", groups=["fichas", "fotos", "anotacoes", "contas", "auditoria"]) as download:
+                self.assertEqual(download.status_code, 200)
+                archive = download.data
+            response = admin.post("/api/backup/restore", headers=headers, data={
+                "groups": ["fichas", "fotos", "anotacoes", "contas", "auditoria"],
+                "archive": (io.BytesIO(archive), "registro.jsonl.gz"),
+            })
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json["fichas"]["restaurados"], 0)
+            self.assertEqual(response.json["fotos"]["restaurados"], 0)
+            from backup import restore_selection
+            painel.DB = Path(directory) / "restored-selection.sqlite3"
+            painel.initialize()
+            with painel.database() as db:
+                db.execute("BEGIN IMMEDIATE")
+                counts = restore_selection(db, io.BytesIO(archive), ["fichas", "fotos", "anotacoes", "contas"])
+                self.assertEqual(counts["fichas"]["restaurados"], 54)
+                self.assertEqual(counts["anotacoes"]["restaurados"], 2)
+                self.assertEqual(db.execute("SELECT count(*) FROM photos WHERE image IS NOT NULL").fetchone()[0], 1)
+                self.assertEqual(db.execute("SELECT count(*) FROM sessions").fetchone()[0], 0)
+
 
 
 if __name__ == "__main__":

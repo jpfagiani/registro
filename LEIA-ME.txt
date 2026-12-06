@@ -54,6 +54,27 @@ Use Tatuagens na inclusão para observações feitas na entrada e Tatuagens feit
 
 Use Histórico de informações para acrescentar anotações datadas sem substituir as anteriores. A ficha mostra as datas de criação e atualização que estiverem disponíveis. Os históricos novos ficam na ficha e no backup SQLite. As exportações tabulares continuam usando os campos da ficha.
 
+## Exportar fichas selecionadas para Excel
+
+Na tabela, marque as fichas que deseja exportar ou use Selecionar tudo para abranger todas as páginas do filtro atual. É possível desmarcar fichas específicas depois. Mudar a pesquisa ou os filtros limpa a seleção.
+
+## Backup seletivo
+
+Administradores têm acesso ao botão Backup. Escolha Fichas, Fotos e tatuagens, Anotações, Contas e Auditoria ou marque Selecionar tudo. A restauração acrescenta dados. Fichas e contas já existentes são mantidas. Para restaurar fotos ou anotações, as fichas correspondentes precisam existir na base ou estar selecionadas no mesmo arquivo. A restauração pelo navegador aceita até 23 MB. Para arquivos maiores, use o console e especifique os grupos desejados:
+
+    sudo python3 /opt/painel-registros/backup.py seletivo restaurar /caminho/registro-backup.jsonl.gz fichas fotos anotacoes contas auditoria
+
+Os arquivos podem incluir fotos, informações pessoais e hashes de senha. Guarde em local restrito. Para recuperação integral da base, inclusive substituição de dados existentes, use o backup SQLite e o procedimento abaixo.
+
+## Backup seletivo das configurações do Debian
+
+Use o console local e o arquivo configuracoes.py da pasta extraída. Se o comando whiptail estiver ausente, instale o pacote Debian whiptail. As caixas permitem escolher Nginx, TLS, serviços do painel e arquivos de rede ou selecionar tudo.
+
+    sudo python3 configuracoes.py exportar /caminho/privado/registro-config.zip
+    sudo python3 configuracoes.py restaurar /caminho/privado/registro-config.zip
+
+A restauração pede confirmação, preserva os arquivos anteriores em /var/backups e não reinicia serviços. Revise os endereços de rede e confirme que a placa está configurada antes de aplicar mudanças. Se for o mesmo servidor, valide com sudo nginx -t e sudo systemctl daemon-reload antes de recarregar os serviços selecionados. Em outro servidor, configure a rede e habilite o site pelo instalador primeiro. Arquivos gerenciados por links simbólicos, como alguns /etc/resolv.conf, ficam a cargo do gerenciador de rede. O ZIP de configurações pode conter chaves privadas e deve permanecer em armazenamento restrito.
+
 ## Backup e recuperação
 
 O timer cria uma cópia verificada por dia em /var/lib/painel-registros-backups. Após concluir um novo backup, elimina as cópias diárias com mais de 14 dias completos. Configure também uma cópia cifrada em armazenamento institucional fora do servidor. Verifique a primeira execução antes do aceite:

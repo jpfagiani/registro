@@ -12,7 +12,7 @@ db=/var/lib/painel-registros/painel.sqlite3
 unit_dir=/etc/systemd/system
 service=painel-registros.service
 timer=painel-registros-backup.timer
-app_files='app.py index.html painel.js xlsx.js brasao-login.png backup.py backup-diario.sh'
+app_files='app.py index.html painel.js xlsx.js brasao-login.png backup.py configuracoes.py backup-diario.sh'
 unit_files='painel-registros.service painel-registros-backup.service painel-registros-backup.timer'
 
 if [ ! -f "$db" ] || [ ! -f "$app_dir/app.py" ] || [ ! -f "$unit_dir/$service" ]; then

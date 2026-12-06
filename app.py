@@ -14,6 +14,9 @@ import time
 import unicodedata
 from contextlib import contextmanager
 from pathlib import Path
+from tempfile import TemporaryFile
+
+from backup import restore_selection, selected_groups, write_selection
 
 from flask import Flask, abort, g, jsonify, request, send_file, send_from_directory
 from PIL import Image, ImageOps, UnidentifiedImageError
@@ -207,8 +210,8 @@ def authorize():
     if not request.path.startswith("/api/"):
         return
     if request.method not in ("GET", "HEAD", "OPTIONS"):
-        is_photo = request.path == "/api/photos" and request.mimetype == "multipart/form-data"
-        if request.headers.get("X-Painel-Request") != "1" or not (request.is_json or is_photo):
+        is_upload = request.path in ("/api/photos", "/api/backup/restore") and request.mimetype == "multipart/form-data"
+        if request.headers.get("X-Painel-Request") != "1" or not (request.is_json or is_upload):
             abort(403, "Solicitação inválida.")
     if request.path == "/api/login" and request.method == "POST":
         return
@@ -445,10 +448,54 @@ def get_record():
                         created_at=row["created_at"], updated_at=row["updated_at"]))
 
 
+@app.post("/api/backup/download")
+def download_backup():
+    administrator()
+    groups = selected_groups(json_object().get("groups"))
+    output = TemporaryFile()
+    try:
+        with database() as db:
+            db.execute("BEGIN")
+            counts = write_selection(db, output, groups)
+        with database() as db:
+            audit(db, "backup.download", json.dumps(counts))
+        output.seek(0)
+        return send_file(output, mimetype="application/gzip", as_attachment=True,
+                         download_name=f"registro-backup-{date.today()}.jsonl.gz")
+    except BaseException:
+        output.close()
+        raise
+
+
+@app.post("/api/backup/restore")
+def restore_backup():
+    administrator()
+    upload = request.files.get("archive")
+    if upload is None:
+        abort(400, "Selecione um arquivo de backup.")
+    groups = selected_groups(request.form.getlist("groups"))
+    try:
+        with database() as db:
+            db.execute("BEGIN IMMEDIATE")
+            counts = restore_selection(db, upload.stream, groups)
+            audit(db, "backup.restore", json.dumps(counts))
+    except sqlite3.IntegrityError:
+        abort(400, "O backup contém dados incompatíveis. Nenhuma alteração foi salva.")
+    return jsonify(counts)
+
+
 @app.post("/api/exports")
 def export_records():
     contributor()
     args = json_object()
+    keys = args.pop("keys", None)
+    excluded = args.pop("excluded", None)
+    for selection in (keys, excluded):
+        if selection is not None and (not isinstance(selection, list) or len(selection) > 20000
+                or any(not isinstance(key, str) or not 1 <= len(key) <= 256 for key in selection)):
+            abort(400, "Seleção de fichas inválida.")
+    if keys is not None and (not keys or excluded is not None):
+        abort(400, "Selecione fichas para exportar.")
     for field, value in args.items():
         if field not in ("q", "local", "vinculo", "key", "format") or not isinstance(value, str) or len(value) > 4000:
             abort(400, "Filtro inválido.")
@@ -457,6 +504,14 @@ def export_records():
     where, values = record_filter(args)
     if "key" in args:
         where, values = " WHERE record_key = ?", [args["key"]]
+    if keys is not None or excluded is not None:
+        if args["format"] != "xlsx" or "key" in args:
+            abort(400, "A seleção se aplica à exportação em Excel.")
+        condition = "record_key IN (SELECT value FROM json_each(?))"
+        if excluded is not None:
+            condition = "NOT (" + condition + ")"
+        where += (" AND " if where else " WHERE ") + condition
+        values.append(json.dumps(keys if keys is not None else excluded))
     with database() as db:
         db.execute("BEGIN IMMEDIATE")
         rows, total_bytes = [], 0
@@ -465,7 +520,7 @@ def export_records():
             if len(rows) >= 20000 or total_bytes > 24 * 1024 * 1024:
                 abort(413, "A exportação excede o limite de volume. Aplique filtros.")
             rows.append(json.loads(row[0]))
-        audit(db, "export." + args["format"], json.dumps(dict(args, count=len(rows)), ensure_ascii=False))
+        audit(db, "export." + args["format"], json.dumps(dict(args, count=len(rows), selected=keys is not None or excluded is not None), ensure_ascii=False))
     return jsonify(rows=rows)
 
 

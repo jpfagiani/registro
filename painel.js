@@ -47,7 +47,8 @@ const roleLabel = role => ({admin:'Administrador', editor:'Editor', consulta:'Co
 const recordControls = ['home-new','home-import','home-excel','home-pdf','table-import','new','print','table-excel','export','profile-edit','profile-excel','profile-print','profile-pdf'];
 function applyRole() {
  const isAdmin = account?.role === 'admin';
- byId('manage-users').hidden = !isAdmin;
+ byId('manage-users').hidden = byId('backup-open').hidden = !isAdmin;
+ byId('excel-select-column').hidden = byId('excel-count').hidden = !canContribute();
  for (const id of recordControls) byId(id).hidden = !canContribute();
  byId('user-badge').textContent = account ? account.username + ' · ' + roleLabel(account.role) : '';
 }
@@ -62,6 +63,7 @@ async function enterPanel(user) {
 function leavePanel() {
  account = null;
  tableSequence++; lookupSequence++; rows.replaceChildren();
+ resetExcelSelection();
  for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
  clearPhotos();
  form.reset();
@@ -672,12 +674,28 @@ async function render(page = 1) {
   const result = await api('records?' + new URLSearchParams({...tableFilters(),page}));
   if (sequence !== tableSequence) return;
   tablePage = result.page;
+  excelTotal = result.total;
+  updateExcelSelection();
   byId('count').textContent = result.total + ' registro(s) · Página ' + page;
   byId('table-prev').disabled = page <= 1;
   byId('table-next').disabled = page * result.size >= result.total;
   rows.replaceChildren();
   for (const row of result.items) {
    const tr = rows.insertRow();
+   if (canContribute()) {
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.className = 'excel-row-choice';
+    box.setAttribute('aria-label', 'Selecionar ' + row.nome + ' para Excel');
+    box.dataset.key = row.key;
+    box.checked = excelAll ? !excelKeys.has(row.key) : excelKeys.has(row.key);
+    box.onchange = () => {
+     if (box.checked !== excelAll) excelKeys.add(row.key);
+     else excelKeys.delete(row.key);
+     updateExcelSelection();
+    };
+    tr.insertCell().append(box);
+   }
    const button = document.createElement('button');
    button.textContent = row.nome;
    button.onclick = () => openRecord(row.key, false);
@@ -686,21 +704,42 @@ async function render(page = 1) {
   }
   if (!result.items.length) {
    const cell = rows.insertRow().insertCell();
-   cell.colSpan = 5;
+   cell.colSpan = canContribute() ? 6 : 5;
    cell.textContent = 'Nenhum registro corresponde aos filtros.';
   }
  } catch (error) { if (sequence === tableSequence) displayError(error); }
 }
+let excelAll = false, excelTotal = 0;
+const excelKeys = new Set();
+const excelCheck = byId('excel-all');
+function updateExcelSelection() {
+ const count = excelAll ? Math.max(0, excelTotal - excelKeys.size) : excelKeys.size;
+ excelCheck.checked = excelTotal > 0 && count === excelTotal;
+ excelCheck.indeterminate = count > 0 && count < excelTotal;
+ excelCheck.disabled = excelTotal === 0;
+ byId('table-excel').disabled = count === 0;
+ byId('excel-count').textContent = count + ' selecionado(s) para Excel';
+}
+function resetExcelSelection() {
+ excelAll = false; excelTotal = 0; excelKeys.clear(); updateExcelSelection();
+ for (const box of rows.querySelectorAll('.excel-row-choice')) { box.checked = false; box.disabled = true; }
+}
+excelCheck.onchange = () => {
+ excelAll = excelCheck.checked; excelKeys.clear();
+ for (const box of rows.querySelectorAll('.excel-row-choice')) box.checked = excelAll;
+ updateExcelSelection();
+};
 let searchTimer;
 search.oninput = () => {
  clearTimeout(searchTimer);
+ resetExcelSelection();
  tableSequence++;
  searchTimer = setTimeout(render,250);
 };
-locationFilter.onchange = group.onchange = () => render();
+locationFilter.onchange = group.onchange = () => { resetExcelSelection(); render(); };
 byId('table-prev').onclick = () => render(tablePage - 1);
 byId('table-next').onclick = () => render(tablePage + 1);
-byId('clear').onclick = () => { search.value = locationFilter.value = group.value = ''; render(); search.focus(); };
+byId('clear').onclick = () => { search.value = locationFilter.value = group.value = ''; resetExcelSelection(); render(); search.focus(); };
 let editing = null;
 let editFromLookup = false;
 function openEditor(row = null, fromLookup = false) {
@@ -795,9 +834,10 @@ async function exportRecords(format, filters, scope, status) {
   else displayError(error);
  }
 }
-byId('home-excel').onclick = () => exportRecords('xlsx',{},'Todos os registros');
+byId('home-excel').onclick = showTable;
 byId('home-pdf').onclick = () => exportRecords('pdf',{},'Todos os registros');
-byId('table-excel').onclick = () => exportRecords('xlsx',tableFilters(),'Resultados da tabela');
+byId('table-excel').onclick = () => exportRecords('xlsx',{...tableFilters(),
+ [excelAll ? 'excluded' : 'keys']:[...excelKeys]},'Registros selecionados');
 byId('print').onclick = () => exportRecords('pdf',tableFilters(),'Resultados da tabela');
 byId('export').onclick = () => exportRecords('csv',tableFilters(),'Resultados da tabela');
 setLoginView(false);
@@ -872,5 +912,78 @@ classifyForm.onsubmit = async event => {
   classifyDialog.close();
   if (photoRow?.key === row.key) { showPhotos(row, 'Tatuagem classificada.'); showNotes(row); }
  } catch (error) { byId('classify-error').textContent = error.message; }
+ finally { submit.disabled = false; }
+};
+
+const backupDialog = byId('backup-dialog');
+const backupForm = byId('backup-form');
+const restoreForm = byId('restore-form');
+const backupStatus = byId('backup-status');
+const backupLabels = {fichas:'Fichas', fotos:'Fotos e tatuagens', anotacoes:'Anotações', contas:'Contas', auditoria:'Auditoria'};
+for (const form of [backupForm, restoreForm]) {
+ const all = form.querySelector('.backup-all');
+ const boxes = [...form.querySelectorAll('[name="groups"]')];
+ all.onchange = () => { for (const box of boxes) box.checked = all.checked; };
+ for (const box of boxes) box.onchange = () => {
+  const selected = boxes.filter(item => item.checked).length;
+  all.checked = selected === boxes.length;
+  all.indeterminate = selected > 0 && !all.checked;
+ };
+}
+byId('backup-open').onclick = () => {
+ if (account?.role !== 'admin') return;
+ for (const form of [backupForm, restoreForm]) {
+  form.reset();
+  form.querySelector('.backup-all').indeterminate = false;
+ }
+ backupStatus.textContent = '';
+ backupDialog.showModal();
+};
+backupForm.onsubmit = async event => {
+ event.preventDefault();
+ const groups = new FormData(backupForm).getAll('groups');
+ if (!groups.length) { backupStatus.textContent = 'Selecione pelo menos um grupo.'; return; }
+ const submit = backupForm.querySelector('button');
+ submit.disabled = true;
+ backupStatus.textContent = 'Preparando backup…';
+ try {
+  const response = await fetch('/api/backup/download', {method:'POST',
+   headers:{'Content-Type':'application/json','X-Painel-Request':'1'}, body:JSON.stringify({groups})});
+  if (!response.ok) {
+   if (response.status === 401) leavePanel();
+   const failure = await response.json().catch(() => ({}));
+   throw new Error(failure.error || 'Falha ao gerar o backup.');
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'registro-backup-' + localDate() + '.jsonl.gz';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  backupStatus.textContent = 'Backup gerado.';
+ } catch (error) {
+  backupStatus.textContent = error.message;
+ } finally { submit.disabled = false; }
+};
+restoreForm.onsubmit = async event => {
+ event.preventDefault();
+ const data = new FormData(restoreForm);
+ if (!data.getAll('groups').length) { backupStatus.textContent = 'Selecione pelo menos um grupo.'; return; }
+ if (data.get('archive').size > 23 * 1024 * 1024) {
+  backupStatus.textContent = 'Para backups acima de 23 MB, use a restauração no console descrita no manual.';
+  return;
+ }
+ if (!confirm('Restaurar os grupos selecionados deste arquivo?')) return;
+ const submit = restoreForm.querySelector('button');
+ submit.disabled = true;
+ backupStatus.textContent = 'Restaurando…';
+ try {
+  const result = await api('backup/restore', data);
+  resetExcelSelection();
+  if (!byId('management').hidden) await refresh();
+  backupStatus.textContent = Object.entries(result).map(([group, count]) =>
+   backupLabels[group] + ': ' + count.restaurados + ' restaurado(s), ' + count.mantidos + ' já existente(s)'
+  ).join(' · ');
+ } catch (error) { backupStatus.textContent = error.message; }
  finally { submit.disabled = false; }
 };

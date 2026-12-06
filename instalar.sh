@@ -29,7 +29,7 @@ if [ -f /var/lib/painel-registros/painel.sqlite3 ]; then
     done
     echo "Cópia anterior disponível em $backup_dir"
 fi
-install -m 0644 app.py index.html painel.js xlsx.js brasao-login.png backup.py backup-diario.sh /opt/painel-registros/
+install -m 0644 app.py index.html painel.js xlsx.js brasao-login.png backup.py configuracoes.py backup-diario.sh /opt/painel-registros/
 runuser -u painel-registros -- sh -c 'umask 077; python3 /opt/painel-registros/app.py init'
 
 install -m 0644 painel-registros.service painel-registros-backup.service painel-registros-backup.timer /etc/systemd/system/

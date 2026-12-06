@@ -167,6 +167,13 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
  #editor .fields{grid-template-columns:repeat(3,minmax(0,1fr))}
  #editor .fields .wide{grid-column:auto}
 }
+#excel-select-column{width:145px}
+#excel-select-column label{display:flex;gap:6px;align-items:center}
+#excel-select-column input,.excel-row-choice,.backup-options input{width:17px;height:17px;min-height:0;margin:0;accent-color:var(--link)}
+#excel-count{margin:8px 12px}
+.backup-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;padding:10px 14px;border:1px solid var(--line);border-radius:12px}
+.backup-options label{display:flex;align-items:center;gap:8px}
+#backup-dialog hr{border:0;border-top:1px solid var(--line);margin:22px 0}
 </style>
 </head>
 <body>
@@ -186,7 +193,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   </form>
  </div>
 </section>
-<header id="panel-header" hidden><button class="brand" id="go-home"><span class="brand-mark" aria-hidden="true">▤</span>Registro Institucional</button><div class="header-actions"><span class="environment" id="user-badge"></span><button id="manage-users" hidden>Usuários</button><button id="sign-out">Sair</button></div></header>
+<header id="panel-header" hidden><button class="brand" id="go-home"><span class="brand-mark" aria-hidden="true">▤</span>Registro Institucional</button><div class="header-actions"><span class="environment" id="user-badge"></span><button id="manage-users" hidden>Usuários</button><button id="backup-open" hidden>Backup</button><button id="sign-out">Sair</button></div></header>
 <main id="panel-main" hidden>
 <section id="home" class="home" aria-labelledby="home-title">
  <div class="hero"><div class="home-heading"><div><h1 id="home-title">Buscar registros</h1><p>Consulte uma ficha por nome, matrícula ou vulgo/apelido.</p></div><button id="go-table">Ver todos os registros</button></div>
@@ -215,12 +222,12 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <label>Vínculo informado<select id="group"></select></label>
 <button id="clear">Limpar filtros</button>
 </div>
-<div class="summary"><strong id="count" aria-live="polite"></strong><div class="actions"><button id="print">Relatório em PDF</button><button id="table-excel">Exportar Excel</button><button id="export">Exportar CSV</button></div></div>
+<div class="summary"><strong id="count" aria-live="polite"></strong><div class="actions"><button id="print">Relatório em PDF</button><button id="table-excel" disabled>Exportar Excel</button><button id="export">Exportar CSV</button></div></div>
 <div class="table-wrap" tabindex="0" aria-label="Tabela de registros"><table>
 
-<thead><tr><th>Nome</th><th>Matrícula</th><th>Vulgo</th><th>Vínculo informado</th><th>Localização</th></tr></thead>
+<thead><tr><th id="excel-select-column" hidden><label><input type="checkbox" id="excel-all"> Selecionar tudo</label></th><th>Nome</th><th>Matrícula</th><th>Vulgo</th><th>Vínculo informado</th><th>Localização</th></tr></thead>
 <tbody id="rows"></tbody></table></div>
-<div class="actions"><button id="table-prev" disabled>Anterior</button><button id="table-next" disabled>Próxima</button></div>
+<p id="excel-count" class="muted" role="status" hidden></p><div class="actions"><button id="table-prev" disabled>Anterior</button><button id="table-next" disabled>Próxima</button></div>
 </section>
 <p class="muted">Os registros são armazenados no servidor.</p>
 </section>
@@ -339,6 +346,38 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   <p id="classify-error" role="alert"></p>
   <div class="actions"><button class="primary">Salvar classificação</button><button id="classify-cancel" type="button">Cancelar</button></div>
  </form>
+</dialog>
+<dialog id="backup-dialog" aria-labelledby="backup-title">
+ <h2 id="backup-title">Backup e restauração</h2>
+ <form id="backup-form">
+  <h3>Gerar backup</h3><fieldset class="backup-options"><legend>Grupos de dados</legend>
+ <label><input type="checkbox" class="backup-all"> Selecionar tudo</label>
+ <label><input type="checkbox" name="groups" value="fichas"> Fichas</label>
+ <label><input type="checkbox" name="groups" value="fotos"> Fotos e tatuagens</label>
+ <label><input type="checkbox" name="groups" value="anotacoes"> Anotações datadas</label>
+ <label><input type="checkbox" name="groups" value="contas"> Contas, papéis e bloqueios</label>
+ <label><input type="checkbox" name="groups" value="auditoria"> Histórico de auditoria</label>
+</fieldset>
+  <p class="muted">O arquivo pode conter informações sensíveis. Guarde em local restrito.</p>
+  <button class="primary">Baixar backup</button>
+ </form>
+ <hr>
+ <form id="restore-form">
+  <h3>Restaurar backup</h3>
+  <label>Arquivo de backup <input type="file" name="archive" accept=".gz,application/gzip" required></label>
+  <fieldset class="backup-options"><legend>Grupos de dados</legend>
+ <label><input type="checkbox" class="backup-all"> Selecionar tudo</label>
+ <label><input type="checkbox" name="groups" value="fichas"> Fichas</label>
+ <label><input type="checkbox" name="groups" value="fotos"> Fotos e tatuagens</label>
+ <label><input type="checkbox" name="groups" value="anotacoes"> Anotações datadas</label>
+ <label><input type="checkbox" name="groups" value="contas"> Contas, papéis e bloqueios</label>
+ <label><input type="checkbox" name="groups" value="auditoria"> Histórico de auditoria</label>
+</fieldset>
+  <p class="muted">Fichas e contas existentes são preservadas. Para fotos e anotações, as fichas correspondentes precisam estar na base ou no backup selecionado.</p>
+  <button class="primary">Restaurar seleção</button>
+ </form>
+ <p id="backup-status" role="status" aria-live="polite"></p>
+ <form method="dialog"><button>Fechar</button></form>
 </dialog>
 </body>
 </html>
