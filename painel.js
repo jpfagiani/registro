@@ -199,11 +199,11 @@ const photoStatus = byId('photos-status');
 const photoGallery = byId('photo-galleries');
 const canContribute = () => ['admin', 'editor'].includes(account?.role);
 const photoGroups = [
- ['tatuagem', 'inclusao', 'Tatuagens'],
- ['tatuagem', 'unidade', 'Tatuagens Posteriores'],
- ['tatuagem', '', 'Tatuagens com origem não informada'],
+ ['trajetoria', '', 'Bilhetes'],
  ['diversas', '', 'Fotos diversas'],
- ['trajetoria', '', 'Bilhetes']
+ ['tatuagem', 'inclusao', 'Tatuagens'],
+ ['tatuagem', '', 'Tatuagens com origem não informada'],
+ ['tatuagem', 'unidade', 'Tatuagens Posteriores']
 ];
 const localDate = () => new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
 const observedDate = value => value.split('-').reverse().join('/');
