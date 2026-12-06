@@ -30,7 +30,7 @@ SESSION_SECONDS = 8 * 60 * 60
 FIELDS = {
     "nome": 300, "matricula": 64, "vulgo": 1500, "vinculo": 512,
     "funcao": 12000, "local": 3000, "repercussao": 12000,
-    "ocorrencias": 30000, "informacoes": 30000,
+    "ocorrencias": 30000, "informacoes": 30000, "faltas_detalhadas": 30000,
 }
 ROLES = ("admin", "editor", "consulta")
 PHOTO_CATEGORIES = ("principal", "trajetoria", "tatuagem", "diversas", "repercussao")
@@ -188,6 +188,52 @@ def audit(db, action, target=""):
                (g.user["username"], action, target))
 
 
+INCIDENT_FIELDS = {"data": 10, "comunicado": 200, "descricao": 4000,
+                   "tipo": 10, "situacao": 20, "procedencia": 500}
+INCIDENT_TYPES = ("", "Leve", "Média", "Grave")
+INCIDENT_STATES = ("", "Em andamento", "Cancelada", "Concluída", "Sobrestada")
+
+
+def validate_incidents(value):
+    if not value:
+        return ""
+    try:
+        entries = json.loads(value)
+    except (ValueError, RecursionError) as error:
+        raise ValueError("As faltas estruturadas estão em um formato inválido.") from error
+    if not isinstance(entries, list) or len(entries) > 100:
+        raise ValueError("Cadastre até 100 faltas por ficha.")
+    checked = []
+    for index, entry in enumerate(entries, start=1):
+        if not isinstance(entry, dict) or set(entry) - INCIDENT_FIELDS.keys():
+            raise ValueError(f"Falta {index}: dados inválidos.")
+        item = {}
+        for key, limit in INCIDENT_FIELDS.items():
+            field = entry.get(key, "")
+            if not isinstance(field, str) or len(field) > limit:
+                raise ValueError(f"Falta {index}: campo inválido ou acima do limite.")
+            item[key] = field.strip()
+        if not any(item.values()):
+            continue
+        if not item["descricao"]:
+            raise ValueError(f"Falta {index}: preencha a descrição.")
+        if item["data"]:
+            try:
+                if date.fromisoformat(item["data"]).isoformat() != item["data"]:
+                    raise ValueError()
+            except ValueError as error:
+                raise ValueError(f"Falta {index}: informe uma data válida.") from error
+        if item["tipo"] not in INCIDENT_TYPES or item["situacao"] not in INCIDENT_STATES:
+            raise ValueError(f"Falta {index}: tipo ou situação inválidos.")
+        checked.append(item)
+    if not checked:
+        return ""
+    result = json.dumps(checked, ensure_ascii=False, separators=(",", ":"))
+    if len(result.encode("utf-16-le")) // 2 > FIELDS["faltas_detalhadas"]:
+        raise ValueError("O conjunto de faltas detalhadas excede o tamanho permitido.")
+    return result
+
+
 def validate_record(obj):
     if not isinstance(obj, dict):
         raise ValueError("O registro deve conter os campos da ficha.")
@@ -199,6 +245,7 @@ def validate_record(obj):
         row[field] = value.strip()
     if not row["nome"] or not record_key(row["matricula"]) or not row["local"]:
         raise ValueError("Preencha nome, matrícula e localização.")
+    row["faltas_detalhadas"] = validate_incidents(row["faltas_detalhadas"])
     return row
 
 
@@ -409,8 +456,14 @@ def manage_user():
     return jsonify(ok=True, renew=username == g.user["username"])
 
 
+RECORD_STATE = "COALESCE(json_extract(payload, '$.situacao'), 'ativo')"
+
+
 def record_filter(args):
-    clauses, values = [], []
+    state = args.get("situacao", "todos")
+    if state not in ("ativo", "inativo", "todos"):
+        abort(400, "Situação da ficha inválida.")
+    clauses, values = ([RECORD_STATE + " = ?"], [state]) if state != "todos" else ([], [])
     q = record_key(args.get("q", "")[:300].strip())
     for field in ("local", "vinculo"):
         if args.get(field):
@@ -443,7 +496,7 @@ def list_records():
             "json_extract(payload, '$.matricula') AS matricula, "
             "json_extract(payload, '$.vulgo') AS vulgo, "
             "json_extract(payload, '$.local') AS local, "
-            "json_extract(payload, '$.vinculo') AS vinculo FROM records"
+            "json_extract(payload, '$.vinculo') AS vinculo, " + RECORD_STATE + " AS situacao FROM records"
             + where + " ORDER BY record_key LIMIT ? OFFSET ?", (*values, size, (page - 1) * size)
         )
         return jsonify(items=[dict(row) for row in result], total=total, page=page, size=size)
@@ -518,7 +571,7 @@ def export_records():
     if keys is not None and (not keys or excluded is not None):
         abort(400, "Selecione fichas para exportar.")
     for field, value in args.items():
-        if field not in ("q", "local", "vinculo", "key", "format") or not isinstance(value, str) or len(value) > 4000:
+        if field not in ("q", "local", "vinculo", "key", "format", "situacao") or not isinstance(value, str) or len(value) > 4000:
             abort(400, "Filtro inválido.")
     if args.get("format") not in ("xlsx", "csv", "pdf"):
         abort(400, "Formato inválido.")
@@ -545,6 +598,85 @@ def export_records():
     return jsonify(rows=rows)
 
 
+RECORD_ACTIONS = {"inativar": "inativo", "reativar": "ativo", "excluir": None}
+
+
+def record_action(args):
+    action = args.get("action")
+    if not isinstance(action, str) or action not in RECORD_ACTIONS:
+        abort(400, "Ação de gerenciamento inválida.")
+    return action
+
+
+@app.post("/api/record-management/preview")
+def preview_record_management():
+    administrator()
+    args = json_object()
+    action = record_action(args)
+    keys, excluded, filters = args.get("keys"), args.get("excluded"), args.get("filters", {})
+    if (keys is None) == (excluded is None):
+        abort(400, "Escolha os registros da operação.")
+    selection = keys if keys is not None else excluded
+    if (not isinstance(selection, list) or len(selection) > 20000
+            or any(not isinstance(key, str) or not 1 <= len(key) <= 256 for key in selection)):
+        abort(400, "Seleção de fichas inválida.")
+    if not isinstance(filters, dict) or any(
+        field not in ("q", "local", "vinculo", "situacao") or not isinstance(value, str) or len(value) > 4000
+        for field, value in filters.items()
+    ):
+        abort(400, "Filtros inválidos.")
+    where, values = record_filter(filters if excluded is not None else {"situacao": "todos"})
+    condition = "record_key IN (SELECT value FROM json_each(?))"
+    if excluded is not None:
+        condition = "NOT (" + condition + ")"
+    conditions = [condition]
+    values.append(json.dumps(selection))
+    if RECORD_ACTIONS[action] is not None:
+        conditions.append(RECORD_STATE + " <> ?")
+        values.append(RECORD_ACTIONS[action])
+    where += (" AND " if where else " WHERE ") + " AND ".join(conditions)
+    with database() as db:
+        rows = db.execute("SELECT record_key AS key, version FROM records" + where
+                          + " ORDER BY record_key LIMIT 20001", values).fetchall()
+    if len(rows) > 20000:
+        abort(413, "Selecione até 20.000 fichas por operação.")
+    return jsonify(targets=[dict(row) for row in rows])
+
+
+@app.post("/api/record-management")
+def manage_records():
+    administrator()
+    args = json_object()
+    action = record_action(args)
+    if action == "excluir" and args.get("confirmation") != "EXCLUIR":
+        abort(400, "Digite EXCLUIR para confirmar a exclusão definitiva.")
+    targets = args.get("targets")
+    if (not isinstance(targets, list) or not 1 <= len(targets) <= 20000 or any(
+        not isinstance(item, dict) or not isinstance(item.get("key"), str)
+        or not 1 <= len(item["key"]) <= 256 or type(item.get("version")) is not int
+        or not 1 <= item["version"] < 2**63 for item in targets
+    )):
+        abort(400, "Seleção de fichas inválida.")
+    if len({item["key"] for item in targets}) != len(targets):
+        abort(400, "Há fichas repetidas na seleção.")
+    match = (" WHERE (record_key, version) IN ("
+             "SELECT json_extract(value, '$.key'), json_extract(value, '$.version') FROM json_each(?))")
+    selection = json.dumps(targets)
+    with database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        if action == "excluir":
+            result = db.execute("DELETE FROM records" + match, (selection,))
+        else:
+            result = db.execute("UPDATE records SET payload = json_set(payload, '$.situacao', ?), "
+                                "version = version + 1, updated_at = CURRENT_TIMESTAMP" + match,
+                                (RECORD_ACTIONS[action], selection))
+        if result.rowcount != len(targets):
+            abort(409, "Uma ficha mudou após a seleção. Reabra a confirmação.")
+        for item in targets:
+            audit(db, "record." + action, item["key"])
+    return jsonify(count=len(targets))
+
+
 @app.post("/api/records")
 def save_record():
     contributor()
@@ -562,14 +694,20 @@ def save_record():
                 next_version = 1
             else:
                 result = db.execute(
-                    "UPDATE records SET payload = ?, version = version + 1, updated_at = CURRENT_TIMESTAMP WHERE record_key = ? AND version = ?",
-                    (payload, key, version),
+                    "UPDATE records SET payload = json_set(?, '$.situacao', " + RECORD_STATE + ", "
+                    "'$.faltas_detalhadas', CASE WHEN ? THEN ? "
+                    "ELSE COALESCE(json_extract(payload, '$.faltas_detalhadas'), '') END), "
+                    "version = version + 1, updated_at = CURRENT_TIMESTAMP WHERE record_key = ? AND version = ?",
+                    (payload, "faltas_detalhadas" in obj["record"], row["faltas_detalhadas"], key, version),
                 )
                 if not result.rowcount:
                     abort(409, "A ficha mudou. Reabra a lista antes de editar novamente.")
                 next_version = version + 1
             audit(db, "record.updated" if version is not None else "record.created", key)
-            timestamps = db.execute("SELECT created_at, updated_at FROM records WHERE record_key = ?", (key,)).fetchone()
+            timestamps = db.execute(
+                "SELECT created_at, updated_at, " + RECORD_STATE + " AS situacao, "
+                "json_extract(payload, '$.faltas_detalhadas') AS faltas_detalhadas FROM records WHERE record_key = ?", (key,)
+            ).fetchone()
     except sqlite3.IntegrityError:
         abort(409, "Já existe um registro com essa matrícula.")
     return jsonify(dict(row, key=key, version=next_version, **dict(timestamps)))

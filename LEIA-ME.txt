@@ -122,3 +122,27 @@ Uma aba nova exige login, mesmo que o navegador ainda tenha o cookie. Recarregar
 a mesma aba mantém a sessão até seu vencimento. Use Sair para revogar a sessão
 imediatamente no servidor. Se o navegador restaurar a mesma aba com seus dados
 de sessão, ela poderá voltar autenticada até o vencimento.
+
+## Alterar situação ou excluir fichas
+
+Administradores podem inativar, reativar e excluir uma ficha pelo rodapé. Na tabela,
+marque os checkboxes para executar a ação em lote. O checkbox do cabeçalho
+seleciona todas as fichas do filtro, inclusive em outras páginas. Confira a
+quantidade no diálogo antes de confirmar.
+
+Inativar conserva a ficha, as fotos e as anotações. A ficha continua aparecendo
+na busca com a marca Inativo e pode ser reativada. Use Situação na tabela para
+mostrar Todos, Ativos ou Inativos.
+
+A exclusão exige digitar EXCLUIR. Todas as fichas confirmadas e seus dados
+vinculados são removidos em uma única transação. Alterações concorrentes cancelam
+o lote. O histórico de auditoria e backups feitos anteriormente são preservados.
+
+## Faltas disciplinares
+
+No formulário da ficha, preencha os campos da falta usando Tab para avançar:
+data, comunicado de evento, descrição, tipo, situação e procedência. Com
+Adicionar falta, o foco passa para a data da nova ocorrência. As faltas antigas
+em texto ficam em Faltas cadastradas em texto e ainda aparecem na consulta.
+No Excel e CSV, a coluna Faltas disciplinares estruturadas é usada para
+reimportar esses campos. O PDF apresenta as faltas em texto legível.

@@ -60,7 +60,7 @@ const roleLabel = role => ({admin:'Administrador', editor:'Editor', consulta:'Co
 const recordControls = ['home-new','home-import','home-excel','home-pdf','table-import','new','print','table-excel','export','profile-edit','profile-excel','profile-print','profile-pdf'];
 function applyRole() {
  const isAdmin = account?.role === 'admin';
- byId('manage-users').hidden = byId('backup-open').hidden = !isAdmin;
+ byId('manage-users').hidden = byId('backup-open').hidden = byId('selection-management').hidden = !isAdmin;
  byId('excel-select-column').hidden = byId('excel-count').hidden = !canContribute();
  for (const id of recordControls) byId(id).hidden = !canContribute();
  byId('user-badge').textContent = account ? account.username + ' · ' + roleLabel(account.role) : '';
@@ -81,6 +81,7 @@ function leavePanel() {
  for (const dialog of document.querySelectorAll('dialog[open]')) dialog.close();
  clearPhotos();
  form.reset();
+ byId('editor-incidents-list').replaceChildren();
  editing = null;
  resetImport();
  byId('profile-name').textContent = '';
@@ -90,6 +91,7 @@ function leavePanel() {
  for (const id of ['profile-incidents','profile-edit','profile-excel','profile-print','profile-pdf']) byId(id).onclick = null;
  lookup.value = '';
  search.value = locationFilter.value = group.value = '';
+ stateFilter.value = 'todos';
  clearLookupResults();
  byId('report-records').replaceChildren();
  byId('status').hidden = byId('home-status').hidden = true;
@@ -186,7 +188,8 @@ let tableSequence = 0, lookupSequence = 0, tablePage = 1, lookupPage = 1;
 const search = byId('search'), locationFilter = byId('location'), group = byId('group');
 const rows = byId('rows'), editor = byId('editor'), details = byId('details'), form = byId('form');
 const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').trim();
-const tableFilters = () => ({q:search.value,local:locationFilter.value,vinculo:group.value});
+const stateFilter = byId('record-state');
+const tableFilters = () => ({q:search.value,local:locationFilter.value,vinculo:group.value,situacao:stateFilter.value});
 const getRecord = key => api('record?' + new URLSearchParams({key}));
 async function openRecord(key, fromLookup) {
  const user = account;
@@ -423,10 +426,29 @@ photoForm.onsubmit = async event => {
  }
 };
 const initials = name => name.split(/\s+/).slice(0,2).map(part => part[0]).join('').toUpperCase();
+const incidentLabels = {
+ data:'Data da falta', comunicado:'Comunicado de evento', descricao:'Descrição da falta',
+ tipo:'Tipo de falta', situacao:'Situação', procedencia:'Procedência da falta'
+};
+function readIncidents(value) {
+ if (!value) return [];
+ try {
+  const rows = JSON.parse(value);
+  return Array.isArray(rows) ? rows.filter(row => row && typeof row === 'object' && !Array.isArray(row)) : [];
+ } catch { return []; }
+}
+function incidentTexts(row) {
+ const detailed = readIncidents(row.faltas_detalhadas).map(entry => Object.entries(incidentLabels)
+  .filter(([field]) => entry[field])
+  .map(([field, label]) => label + ': ' + (field === 'data' ? observedDate(entry[field]) : entry[field]))
+  .join('\n')).filter(Boolean);
+ const previous = (row.ocorrencias || '').split(/\r?\n/).map(value => value.trim()).filter(Boolean);
+ return [...detailed, ...previous];
+}
 function openIncidents(row, fromProfile = false) {
  byId('detail-name').textContent = row.nome + ' · ' + row.matricula;
  const content = byId('detail-text');
- const entries = row.ocorrencias.split(/\r?\n/).map(value => value.trim()).filter(Boolean);
+ const entries = incidentTexts(row);
  const list = document.createElement('ul');
  list.className = 'incident-list';
  for (const entry of entries) {
@@ -467,6 +489,13 @@ function openProfile(row, fromLookup = false) {
  const profileStatus = byId('profile-status');
  profileStatus.hidden = true;
  byId('profile-name').textContent = row.nome;
+ const inactive = row.situacao === 'inativo';
+ byId('profile-inactive').hidden = !inactive;
+ const stateButton = byId('profile-state'), deleteButton = byId('profile-delete');
+ stateButton.hidden = deleteButton.hidden = account?.role !== 'admin';
+ stateButton.textContent = inactive ? 'Reativar' : 'Inativar';
+ stateButton.onclick = () => openRecordManagement(inactive ? 'reativar' : 'inativar', row.key);
+ deleteButton.onclick = () => openRecordManagement('excluir', row.key);
  byId('profile-registration').textContent = row.matricula || '—';
 
  const facts = byId('profile-fields');
@@ -536,7 +565,7 @@ async function runLookup(page = 1) {
   for (const row of result.items) {
    const item = document.createElement('li');
    const button = document.createElement('button');
-   button.textContent = row.nome + ' · ' + row.matricula + (row.vulgo ? ' · ' + row.vulgo : '');
+   button.textContent = row.nome + ' · ' + row.matricula + (row.vulgo ? ' · ' + row.vulgo : '') + (row.situacao === 'inativo' ? ' · Inativo' : '');
    button.onclick = () => openRecord(row.key, true);
    item.append(button);
    results.append(item);
@@ -569,13 +598,14 @@ byId('go-table').onclick = showTable;
 const columnLabels = {
  nome:'Nome', matricula:'Matrícula', vulgo:'Vulgo / Apelido',
  vinculo:'Facção', funcao:'Função', local:'Localização',
- repercussao:'Repercussão', ocorrencias:'Faltas disciplinares', informacoes:'Informações adicionais'
+ repercussao:'Repercussão', ocorrencias:'Faltas disciplinares', informacoes:'Informações adicionais',
+ faltas_detalhadas:'Faltas disciplinares estruturadas'
 };
 const aliases = {
  nome:['nome','nome completo'], matricula:['matricula'], vulgo:['vulgo apelido','vulgo','apelido'],
  vinculo:['vinculo informado','vinculo','faccao'], funcao:['funcao observacao','funcao','observacao','observacoes'],
  local:['localizacao','local','pavilhao'], repercussao:['repercussao'],
- ocorrencias:['faltas disciplinares','ocorrencias disciplinares','ocorrencias'], informacoes:['informacoes adicionais','informacoes']
+ ocorrencias:['faltas disciplinares','ocorrencias disciplinares','ocorrencias'], informacoes:['informacoes adicionais','informacoes'], faltas_detalhadas:['faltas disciplinares estruturadas']
 };
 const requiredColumns = ['nome','matricula','local'];
 const normalizeHeader = value => normalize(String(value ?? '')).replace(/[^a-z0-9]+/g,' ').trim();
@@ -629,11 +659,12 @@ function printReport(entries, scope) {
   identity.textContent = 'Matrícula ' + row.matricula + (row.vulgo ? ' · Vulgo / Apelido ' + row.vulgo : '');
   article.append(title, identity);
   for (const field of ['local','vinculo','funcao','repercussao','informacoes','ocorrencias']) {
-   if (!row[field]) continue;
+   const text = field === 'ocorrencias' ? incidentTexts(row).join('\n\n') : row[field];
+   if (!text) continue;
    const label = document.createElement('h3');
    const value = document.createElement('p');
    label.textContent = columnLabels[field];
-   value.textContent = row[field];
+   value.textContent = text;
    article.append(label, value);
   }
   report.append(article);
@@ -759,7 +790,7 @@ async function render(page = 1) {
     const box = document.createElement('input');
     box.type = 'checkbox';
     box.className = 'excel-row-choice';
-    box.setAttribute('aria-label', 'Selecionar ' + row.nome + ' para Excel');
+    box.setAttribute('aria-label', 'Selecionar ' + row.nome);
     box.dataset.key = row.key;
     box.checked = excelAll ? !excelKeys.has(row.key) : excelKeys.has(row.key);
     box.onchange = () => {
@@ -776,7 +807,14 @@ async function render(page = 1) {
    button.className = 'record-name-button';
    button.textContent = row.nome;
    button.onclick = () => openRecord(row.key, false);
-   tr.insertCell().append(button);
+   const nameCell = tr.insertCell();
+   nameCell.append(button);
+   if (row.situacao === 'inativo') {
+    const badge = document.createElement('span');
+    badge.className = 'inactive-label';
+    badge.textContent = 'Inativo';
+    nameCell.append(badge);
+   }
    const registration = tr.insertCell();
    registration.className = 'record-id-cell';
    registration.textContent = row.matricula || '—';
@@ -798,7 +836,10 @@ function updateExcelSelection() {
  excelCheck.indeterminate = count > 0 && count < excelTotal;
  excelCheck.disabled = excelTotal === 0;
  byId('table-excel').disabled = count === 0;
- byId('excel-count').textContent = count + ' selecionado(s) para Excel';
+ byId('excel-count').textContent = count + ' registro(s) selecionado(s)';
+ byId('selection-inactivate').disabled = count === 0 || stateFilter.value === 'inativo';
+ byId('selection-reactivate').disabled = count === 0 || stateFilter.value === 'ativo';
+ byId('selection-delete').disabled = count === 0;
 }
 function resetExcelSelection() {
  excelAll = false; excelTotal = 0; excelKeys.clear(); updateExcelSelection();
@@ -816,10 +857,116 @@ search.oninput = () => {
  tableSequence++;
  searchTimer = setTimeout(render,250);
 };
-locationFilter.onchange = group.onchange = () => { resetExcelSelection(); render(); };
+locationFilter.onchange = group.onchange = stateFilter.onchange = () => { resetExcelSelection(); render(); };
 byId('table-prev').onclick = () => render(tablePage - 1);
 byId('table-next').onclick = () => render(tablePage + 1);
-byId('clear').onclick = () => { search.value = locationFilter.value = group.value = ''; resetExcelSelection(); render(); search.focus(); };
+byId('clear').onclick = () => { search.value = locationFilter.value = group.value = ''; stateFilter.value = 'todos'; resetExcelSelection(); render(); search.focus(); };
+const managementDialog = byId('record-management-dialog');
+const managementForm = byId('record-management-form');
+const managementTitle = byId('record-management-title');
+const managementDescription = byId('record-management-description');
+const managementError = byId('record-management-error');
+const managementSubmit = byId('record-management-submit');
+const managementConfirm = byId('record-management-confirm');
+const managementActions = {inativar:'Inativar', reativar:'Reativar', excluir:'Excluir'};
+let pendingManagement = null;
+let managementSequence = 0;
+managementDialog.addEventListener('close', () => { managementSequence++; pendingManagement = null; });
+async function openRecordManagement(action, key = null) {
+ if (account?.role !== 'admin' || managementDialog.open) return;
+ const sequence = ++managementSequence;
+ const label = managementActions[action];
+ const permanent = action === 'excluir';
+ managementForm.reset();
+ managementTitle.textContent = permanent ? 'Excluir definitivamente' : label + ' registros';
+ managementDescription.textContent = 'Conferindo registros selecionados…';
+ managementError.textContent = '';
+ byId('record-management-confirm-label').hidden = !permanent;
+ managementConfirm.required = permanent;
+ managementSubmit.textContent = permanent ? 'Excluir definitivamente' : label;
+ managementSubmit.className = permanent ? 'danger-action' : 'primary';
+ managementSubmit.disabled = true;
+ managementDialog.showModal();
+ const selection = key !== null ? {keys:[key]} : {
+  filters:tableFilters(), [excelAll ? 'excluded' : 'keys']:[...excelKeys]
+ };
+ try {
+  const {targets} = await api('record-management/preview', {action, ...selection});
+  if (sequence !== managementSequence || !managementDialog.open) return;
+  if (!targets.length) {
+   managementDescription.textContent = 'Nenhum registro selecionado pode receber essa ação.';
+   return;
+  }
+  pendingManagement = {action, targets};
+  managementDescription.textContent = targets.length + ' registro(s). ' + (
+   permanent ? 'As fichas, imagens e anotações vinculadas serão apagadas definitivamente.'
+    : action === 'inativar' ? 'As fichas continuarão disponíveis na busca, marcadas como inativas.'
+     : 'As fichas voltarão à situação ativa.');
+  managementSubmit.disabled = false;
+ } catch (error) {
+  if (sequence === managementSequence && managementDialog.open) managementError.textContent = error.message;
+ }
+}
+byId('selection-inactivate').onclick = () => openRecordManagement('inativar');
+byId('selection-reactivate').onclick = () => openRecordManagement('reativar');
+byId('selection-delete').onclick = () => openRecordManagement('excluir');
+byId('record-management-cancel').onclick = () => managementDialog.close();
+managementForm.onsubmit = async event => {
+ event.preventDefault();
+ if (!pendingManagement) return;
+ const operation = pendingManagement;
+ managementSubmit.disabled = true;
+ managementError.textContent = '';
+ try {
+  const {count} = await api('record-management', {...operation, confirmation:managementConfirm.value.trim()});
+  managementDialog.close();
+  if (profile.open) profile.close();
+  resetExcelSelection();
+  clearLookupResults();
+  showTable();
+  const outcome = {inativar:'inativado(s)', reativar:'reativado(s)', excluir:'excluído(s)'}[operation.action];
+  showTableStatus(count + ' registro(s) ' + outcome + '.');
+ } catch (error) {
+  if (managementDialog.open) {
+   managementError.textContent = error.message;
+   managementSubmit.disabled = error.status === 409;
+  }
+ }
+};
+const incidentEditor = byId('editor-incidents-list');
+const incidentTemplate = byId('editor-incident-template');
+const addIncidentButton = byId('editor-add-incident');
+function updateIncidentLabels() {
+ [...incidentEditor.children].forEach((entry,index) => {
+  entry.querySelector('legend').textContent = 'Falta ' + (index + 1);
+  entry.querySelector('button').setAttribute('aria-label', 'Remover falta ' + (index + 1));
+ });
+ addIncidentButton.disabled = incidentEditor.children.length >= 100;
+}
+function appendIncident(values = {}, focus = false) {
+ const fieldset = incidentTemplate.content.firstElementChild.cloneNode(true);
+ for (const input of fieldset.querySelectorAll('[data-incident]')) input.value = values[input.dataset.incident] || '';
+ fieldset.querySelector('button').onclick = () => {
+  const neighbor = fieldset.nextElementSibling || fieldset.previousElementSibling;
+  fieldset.remove();
+  updateIncidentLabels();
+  (neighbor?.querySelector('input') || addIncidentButton).focus();
+ };
+ incidentEditor.append(fieldset);
+ updateIncidentLabels();
+ if (focus) fieldset.querySelector('input').focus();
+}
+function loadIncidentEditor(value) {
+ incidentEditor.replaceChildren();
+ for (const row of readIncidents(value)) appendIncident(row);
+ if (!incidentEditor.children.length) appendIncident();
+}
+function collectIncidents() {
+ return [...incidentEditor.children].map(group => Object.fromEntries(
+  [...group.querySelectorAll('[data-incident]')].map(field => [field.dataset.incident, field.value.trim()])
+ )).filter(row => Object.values(row).some(Boolean));
+}
+addIncidentButton.onclick = () => appendIncident({}, true);
 let editing = null;
 let editFromLookup = false;
 function openEditor(row = null, fromLookup = false) {
@@ -831,9 +978,13 @@ function openEditor(row = null, fromLookup = false) {
  byId('editor-repercussion-photo').hidden = !row;
  byId('editor-title').textContent = row ? 'Editar ficha' : 'Novo registro';
  byId('editor').querySelector('button.primary').textContent = row ? 'Salvar alterações' : 'Salvar registro';
- for (const field of Object.keys(columnLabels)) {
+ for (const field of [...fields,'informacoes']) {
   form.elements.namedItem(field).value = row?.[field] ?? '';
  }
+ const legacy = byId('editor-legacy-incidents');
+ legacy.hidden = !row?.ocorrencias;
+ legacy.open = false;
+ loadIncidentEditor(row?.faltas_detalhadas);
  form.elements.namedItem('matricula').readOnly = Boolean(row);
  editor.showModal();
 }
@@ -849,9 +1000,15 @@ byId('edit-review').onclick = async () => {
   const details = changed.map(field => columnLabels[field] + ': ' + (current[field] || '—')).join('\n\n');
   if (!window.confirm('Alterações no servidor:\n' + details + '\n\nManter suas edições para revisão?')) return;
   for (const field of changed) {
+   if (field === 'faltas_detalhadas') {
+    const before = JSON.stringify(readIncidents(previous[field]));
+    if (JSON.stringify(collectIncidents()) === before) loadIncidentEditor(current[field]);
+    continue;
+   }
    const input = form.elements.namedItem(field);
    if (input.value.trim() === (previous[field] || '')) input.value = current[field] || '';
   }
+  byId('editor-legacy-incidents').hidden = !form.elements.namedItem('ocorrencias').value;
   editing = current;
   byId('edit-review').hidden = true;
   byId('error').textContent = 'Revise os campos antes de salvar novamente.';
@@ -862,6 +1019,8 @@ form.onsubmit = async event => {
  const data = new FormData(form);
  const row = Object.fromEntries(fields.map(field => [field, String(data.get(field)).trim()]));
  row.informacoes = String(data.get('informacoes')).trim();
+ const incidents = collectIncidents();
+ row.faltas_detalhadas = incidents.length ? JSON.stringify(incidents) : '';
  if (!row.nome || !row.matricula || !row.local) { byId('error').textContent = 'Preencha nome, matrícula e localização.'; return; }
 
  const button = editor.querySelector('button.primary');

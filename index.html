@@ -214,21 +214,13 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 #editor .fields label{align-content:start}
 #editor .fields input,#editor .fields textarea{font-weight:450}
 #editor :is(.editor-long,.editor-info) textarea{width:100%}
-#editor .editor-function textarea{width:100%;height:82px}
-#editor .editor-info{grid-column:1/-1}
 #editor .editor-repercussion{min-width:0;display:grid;gap:8px;justify-items:stretch}
 #editor-repercussion-photo{justify-self:start}
 #editor .editor-location{min-width:0}
-#editor .editor-location input{width:100%}
 @media(min-width:850px){
  #editor .fields{grid-template-columns:repeat(12,minmax(0,1fr))}
  #editor .editor-name{grid-column:span 9}
- #editor .editor-id,#editor .editor-location{grid-column:span 3}
- #editor .editor-vulgo{grid-column:span 2}
- #editor .editor-faction{grid-column:span 3}
- #editor .editor-function{grid-column:span 4}
- #editor :is(.editor-vulgo,.editor-faction,.editor-location) input,
- #editor .editor-function textarea{height:42px;min-height:42px}
+ #editor :is(.editor-id,.editor-vulgo,.editor-function,.editor-faction,.editor-location){grid-column:span 3}
  #editor .editor-long{grid-column:span 6}
 }
 
@@ -262,6 +254,24 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 #profile-summary-fields dd{overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;min-height:26px}
 #profile-summary-fields dd:focus-visible{outline:2px solid var(--link);outline-offset:2px}
 #profile-summary-fields .fact-funcao dd{height:36px;margin-top:2px;line-height:18px;white-space:pre-wrap;overflow-wrap:anywhere;overflow-x:hidden;overflow-y:auto}
+/* Situação e ações administrativas */
+.management-bar{display:flex;justify-content:space-between;align-items:end;gap:10px;flex-wrap:wrap;padding:0 22px 12px}
+.management-bar select{min-width:120px}
+.inactive-label{display:inline-block;margin-top:5px;padding:3px 7px;border-radius:6px;background:var(--paper);color:var(--muted);font-size:12px;font-weight:650}
+.danger-action{color:var(--danger);border-color:var(--danger)}
+#record-management-error:not(:empty){color:var(--danger)}
+/* Faltas disciplinares em campos separados */
+#editor .fields .editor-compact{width:100%;height:48px;min-height:48px;line-height:16px;white-space:pre-wrap;overflow-wrap:anywhere;overflow-x:hidden;overflow-y:auto}
+#editor .editor-incidents{grid-column:1/-1;min-width:0;padding:12px;border:1px solid var(--line);border-radius:14px}
+#editor .editor-incidents h3{margin:0 0 8px}
+#editor .editor-incident{min-width:0;margin:0 0 12px;padding:10px;border:1px solid var(--line);border-radius:10px}
+#editor .editor-incident legend{font-weight:650;padding:0 6px}
+#editor .editor-incident-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,2.15fr);gap:9px}
+#editor .editor-incident-grid :is(input,select,textarea){width:100%;min-width:0;height:44px}
+#editor .editor-remove-incident,#editor-legacy-incidents{margin-top:9px}
+#editor-legacy-incidents label{margin-top:8px}
+@media(max-width:720px){#editor .editor-incident-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:460px){#editor .editor-incident-grid{grid-template-columns:minmax(0,1fr)}}
 </style>
 </head>
 <body>
@@ -311,9 +321,17 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <button id="clear">Limpar filtros</button>
 </div>
 <div class="summary"><strong id="count" aria-live="polite"></strong><div class="actions"><button id="print">Relatório em PDF</button><button id="table-excel" disabled>Exportar Excel</button><button id="export">Exportar CSV</button></div></div>
+<div class="management-bar">
+ <label>Situação<select id="record-state"><option value="todos">Todos</option><option value="ativo">Ativos</option><option value="inativo">Inativos</option></select></label>
+ <div class="actions" id="selection-management" hidden>
+  <button id="selection-inactivate" disabled>Inativar selecionados</button>
+  <button id="selection-reactivate" disabled>Reativar selecionados</button>
+  <button class="danger-action" id="selection-delete" disabled>Excluir selecionados</button>
+ </div>
+</div>
 <div class="table-wrap" tabindex="0" aria-label="Tabela de registros"><table>
 
-<thead><tr><th id="excel-select-column" scope="col" hidden><input type="checkbox" id="excel-all" aria-label="Selecionar todos os registros filtrados para Excel" title="Selecionar todos os registros filtrados"></th><th class="record-name-column" scope="col">Nome</th><th class="record-id-column" scope="col">Matrícula</th><th>Vulgo</th><th>Facção</th><th>Localização</th></tr></thead>
+<thead><tr><th id="excel-select-column" scope="col" hidden><input type="checkbox" id="excel-all" aria-label="Selecionar todos os registros filtrados" title="Selecionar todos os registros filtrados"></th><th class="record-name-column" scope="col">Nome</th><th class="record-id-column" scope="col">Matrícula</th><th>Vulgo</th><th>Facção</th><th>Localização</th></tr></thead>
 <tbody id="rows"></tbody></table></div>
 <p id="excel-count" class="muted" role="status" hidden></p><div class="actions"><button id="table-prev" disabled>Anterior</button><button id="table-next" disabled>Próxima</button></div>
 </section>
@@ -329,17 +347,43 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <div class="editor-content"><div class="fields">
 <label class="editor-name">Nome<input name="nome" required maxlength="300"></label>
 <label class="editor-id">Matrícula<input name="matricula" required maxlength="64"></label>
-<label class="editor-vulgo">Vulgo<input name="vulgo" maxlength="1500"></label>
-<label class="editor-function">Função<textarea name="funcao" maxlength="12000"></textarea></label>
-<label class="editor-faction">Facção<input name="vinculo" maxlength="512"></label>
-<label class="editor-location">Localização<input name="local" required maxlength="3000"></label>
-<label class="editor-info">Informações adicionais<textarea name="informacoes" maxlength="30000"></textarea></label>
+<label class="editor-vulgo">Vulgo<textarea class="editor-compact" name="vulgo" maxlength="1500"></textarea></label>
+<label class="editor-function">Função<textarea class="editor-compact" name="funcao" maxlength="12000"></textarea></label>
+<label class="editor-faction">Facção<textarea class="editor-compact" name="vinculo" maxlength="512"></textarea></label>
+<label class="editor-location">Localização<textarea class="editor-compact" name="local" required maxlength="3000"></textarea></label>
 <div class="editor-long editor-repercussion">
  <label>Repercussão<textarea name="repercussao" maxlength="12000" placeholder="Informações relevantes e links https://"></textarea></label>
  <button type="button" id="editor-repercussion-photo" hidden>Adicionar foto</button>
 </div>
-<label class="editor-long">Faltas disciplinares (uma por linha)<textarea name="ocorrencias" maxlength="30000"></textarea></label>
+<label class="editor-long editor-info">Informações adicionais<textarea name="informacoes" maxlength="30000"></textarea></label>
+<section class="editor-incidents" aria-labelledby="editor-incidents-title">
+ <h3 id="editor-incidents-title">Faltas disciplinares</h3>
+ <div id="editor-incidents-list"></div>
+ <button type="button" id="editor-add-incident">Adicionar falta</button>
+ <details id="editor-legacy-incidents" hidden>
+  <summary>Faltas cadastradas em texto</summary>
+  <label>Texto anterior<textarea name="ocorrencias" maxlength="30000"></textarea></label>
+ </details>
+</section>
 </div><button type="button" id="edit-review" hidden>Conferir versão atual</button><p id="error" role="alert"></p></div><div class="actions editor-actions"><button class="primary">Salvar registro</button><button type="button" id="cancel">Cancelar</button></div></form></dialog>
+<template id="editor-incident-template">
+ <fieldset class="editor-incident">
+  <legend></legend>
+  <div class="editor-incident-grid">
+   <label>Data da falta<input type="date" data-incident="data"></label>
+   <label>Comunicado de evento<input type="text" data-incident="comunicado" maxlength="200"></label>
+   <label>Descrição da falta<textarea data-incident="descricao" maxlength="4000"></textarea></label>
+   <label>Tipo de falta<select data-incident="tipo">
+    <option value="">Selecione</option><option>Leve</option><option>Média</option><option>Grave</option>
+   </select></label>
+   <label>Situação<select data-incident="situacao">
+    <option value="">Selecione</option><option>Em andamento</option><option>Cancelada</option><option>Concluída</option><option>Sobrestada</option>
+   </select></label>
+   <label>Procedência da falta<input type="text" data-incident="procedencia" maxlength="500"></label>
+  </div>
+  <button type="button" class="editor-remove-incident">Remover falta</button>
+ </fieldset>
+</template>
 <dialog id="profile" data-layout="largura-do-painel" aria-labelledby="profile-name">
 <div class="profile-content" id="profile-content" tabindex="0" aria-label="Conteúdo da ficha">
 <div class="profile-heading">
@@ -349,7 +393,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   <small id="main-photo-date" class="muted"></small>
   <button id="main-photo-button" type="button">Adicionar foto</button>
  </div>
- <div><div class="muted">Ficha individual</div><h2 id="profile-name"></h2></div>
+ <div><div class="muted">Ficha individual</div><h2 id="profile-name"></h2><span id="profile-inactive" class="inactive-label" hidden>Inativo</span></div>
  <dl class="profile-registration"><div class="fact"><dt>Matrícula</dt><dd id="profile-registration"></dd></div></dl>
 </div>
 <p id="record-dates" class="muted"></p>
@@ -368,7 +412,16 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 </section>
 <p id="profile-status" class="muted" role="status" hidden></p>
 </div>
-<div class="actions profile-actions"><button class="primary" id="profile-incidents">Ver faltas disciplinares</button><button id="profile-edit">Editar ficha</button><button id="profile-excel">Exportar Excel</button><button id="profile-print">Imprimir</button><button id="profile-pdf">Salvar em PDF</button><form method="dialog"><button id="profile-back">Voltar</button></form></div>
+<div class="actions profile-actions"><button class="primary" id="profile-incidents">Ver faltas disciplinares</button><button id="profile-edit">Editar ficha</button><button id="profile-excel">Exportar Excel</button><button id="profile-print">Imprimir</button><button id="profile-pdf">Salvar em PDF</button><button id="profile-state" hidden>Inativar</button><button id="profile-delete" class="danger-action" hidden>Excluir</button><form method="dialog"><button id="profile-back">Voltar</button></form></div>
+</dialog>
+<dialog id="record-management-dialog" aria-labelledby="record-management-title">
+ <h2 id="record-management-title">Gerenciar fichas</h2>
+ <p id="record-management-description"></p>
+ <form id="record-management-form">
+  <label id="record-management-confirm-label" hidden>Digite EXCLUIR para confirmar<input id="record-management-confirm" autocomplete="off"></label>
+  <p id="record-management-error" role="alert"></p>
+  <div class="actions"><button id="record-management-submit" type="submit">Confirmar</button><button id="record-management-cancel" type="button">Cancelar</button></div>
+ </form>
 </dialog>
 <dialog id="details" aria-labelledby="details-title"><h2 id="details-title">Faltas disciplinares</h2><p id="detail-name"></p><div id="detail-text"></div><form method="dialog"><button id="detail-back">Voltar</button></form></dialog>
 <dialog id="import-dialog" aria-labelledby="import-title">
