@@ -183,3 +183,21 @@ visualização ampliada de imagem, além das operações de alteração, exporta
 e backup. As pesquisas registram a quantidade de resultados sem copiar o texto
 digitado. As miniaturas carregadas junto com a ficha não criam eventos próprios.
 O histórico anterior é preservado. Eventos novos são registrados após atualizar.
+
+## Desinstalar o Portal de Registros
+
+Execute no Debian a partir do pacote extraído em uma pasta separada:
+
+    sudo sh desinstalar.sh
+
+Responda S ou N à pergunta sobre apagar a base. A resposta padrão é N.
+Depois, confira o resumo e confirme a desinstalação com S. A resposta N ou
+Enter na confirmação final cancela a desinstalação.
+
+O script remove a aplicação, as unidades systemd e o site Nginx do Portal de
+Registros. Se você escolher apagar a base, ele também remove os backups diários
+locais, os certificados e a conta de serviço padrão. As cópias em /var/backups
+e os arquivos exportados em outros locais ficam preservados.
+
+Os pacotes Debian e as configurações de rede permanecem disponíveis para
+outros serviços. O script não executa purge nem autoremove.
