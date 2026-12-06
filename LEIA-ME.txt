@@ -176,3 +176,13 @@ de imagem não modificam a ficha nem as outras imagens.
 
 Matrículas numéricas novas recebem pontos de agrupamento. O hífen e o
 dígito final são opcionais. As matrículas já gravadas mantêm seus valores.
+
+## Auditoria por usuário
+
+Administradores podem abrir Auditoria no cabeçalho e filtrar os eventos por
+usuário e ação. Os eventos mostram data, hora e o registro ou detalhe da ação.
+O histórico inclui entrada, saída, pesquisa, listagem, abertura de ficha e
+visualização ampliada de imagem, além das operações de alteração, exportação
+e backup. As pesquisas registram a quantidade de resultados sem copiar o texto
+digitado. As miniaturas carregadas junto com a ficha não criam eventos próprios.
+O histórico anterior é preservado. Eventos novos são registrados após atualizar.

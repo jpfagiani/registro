@@ -298,6 +298,23 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .table-wrap .table-sort-button{display:inline-flex;align-items:center;gap:5px;padding:2px 0;border:0;background:transparent;color:inherit;min-height:26px;text-align:left;font:inherit;font-weight:700}
 .table-wrap .table-sort-button:hover{text-decoration:underline}
 .table-wrap th[aria-sort="ascending"] .table-sort-button span::after{content:"↑"}
+/* Histórico administrativo */
+#audit-dialog{width:min(1050px,94vw)}
+.audit-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+.audit-filters select{width:100%}
+.audit-results{max-height:50dvh;overflow:auto}
+.audit-results table{min-width:560px}
+.audit-results th,.audit-results td{padding:8px 11px;overflow-wrap:anywhere}
+.audit-results th{position:sticky;top:0}
+.audit-results td:first-child{white-space:nowrap}
+.audit-actions{margin-top:12px}
+.audit-actions form{margin-inline-start:auto}
+@media(max-width:440px){.audit-filters{grid-template-columns:minmax(0,1fr)}}
+/* Espaçamento uniforme acima e abaixo da tabela */
+#management{--table-inset-block:12px;--table-inset-inline:16px}
+#management :is(.toolbar,.management-bar,.table-footer){padding:var(--table-inset-block) var(--table-inset-inline)}
+#management .table-footer{display:grid;gap:7px}
+#management .table-footer #excel-count{margin:0}
 </style>
 </head>
 <body>
@@ -317,7 +334,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   </form>
  </div>
 </section>
-<header id="panel-header" hidden><button class="brand" id="go-home"><img class="brand-emblem" src="/assets/brasao-login.png" alt="" width="40" height="40"><span class="brand-name">Controle de Pessoas Privadas de Liberdade</span></button><div class="header-actions"><span class="environment" id="user-badge"></span><button id="manage-users" hidden>Usuários</button><button id="backup-open" hidden>Backup</button><button id="sign-out">Sair</button></div></header>
+<header id="panel-header" hidden><button class="brand" id="go-home"><img class="brand-emblem" src="/assets/brasao-login.png" alt="" width="40" height="40"><span class="brand-name">Controle de Pessoas Privadas de Liberdade</span></button><div class="header-actions"><span class="environment" id="user-badge"></span><button id="manage-users" hidden>Usuários</button><button id="audit-open" hidden>Auditoria</button><button id="backup-open" hidden>Backup</button><button id="sign-out">Sair</button></div></header>
 <main id="panel-main" hidden>
 <section id="home" class="home" aria-labelledby="home-title">
  <div class="hero"><div class="home-heading"><div><h1 id="home-title">Buscar registros</h1><p>Consulte uma ficha por nome, matrícula ou vulgo/apelido.</p></div><button id="go-table">Ver todos os registros</button></div>
@@ -360,7 +377,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 
 <thead><tr><th id="excel-select-column" scope="col" hidden><input type="checkbox" id="excel-all" aria-label="Selecionar todos os registros filtrados" title="Selecionar todos os registros filtrados"></th><th id="name-sort-header" class="record-name-column" scope="col" aria-sort="ascending"><button type="button" id="sort-by-name" class="table-sort-button">Nome <span aria-hidden="true"></span></button></th><th id="registration-sort-header" class="record-id-column" scope="col" aria-sort="none"><button type="button" id="sort-by-registration" class="table-sort-button">Matrícula <span aria-hidden="true"></span></button></th><th>Vulgo</th><th>Facção</th><th>Localização</th></tr></thead>
 <tbody id="rows"></tbody></table></div>
-<p id="excel-count" class="muted" role="status" hidden></p><div class="actions"><button id="table-prev" disabled>Anterior</button><button id="table-next" disabled>Próxima</button></div>
+<div class="table-footer">
+ <p id="excel-count" class="muted" role="status" hidden></p>
+ <div class="actions"><button id="table-prev" disabled>Anterior</button><button id="table-next" disabled>Próxima</button></div>
+</div>
 </section>
 <p class="muted">Os registros são armazenados no servidor.</p>
 </section>
@@ -498,6 +518,24 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <div class="actions"><button class="primary" id="import-confirm" disabled>Importar registros</button><form method="dialog"><button>Fechar</button></form></div>
 </dialog>
 
+<dialog id="audit-dialog" aria-labelledby="audit-title">
+ <h2 id="audit-title">Auditoria</h2>
+ <div class="audit-filters">
+  <label>Usuário<select id="audit-actor"><option value="">Todos</option></select></label>
+  <label>Ação<select id="audit-action"><option value="">Todas</option></select></label>
+ </div>
+ <p class="muted" id="audit-status" role="status"></p>
+ <div class="audit-results">
+  <table>
+   <thead><tr><th scope="col">Data e hora</th><th scope="col">Usuário</th><th scope="col">Ação</th><th scope="col">Registro ou detalhe</th></tr></thead>
+   <tbody id="audit-rows"></tbody>
+  </table>
+ </div>
+ <div class="actions audit-actions">
+  <button type="button" id="audit-prev" disabled>Anterior</button><button type="button" id="audit-next" disabled>Próxima</button>
+  <form method="dialog"><button>Fechar</button></form>
+ </div>
+</dialog>
 <dialog id="users-dialog" aria-labelledby="users-title">
  <h2 id="users-title">Usuários do sistema</h2>
  <ul id="users-list" aria-label="Contas cadastradas"></ul>

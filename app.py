@@ -106,6 +106,8 @@ def initialize():
                 target TEXT NOT NULL,
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
+            CREATE INDEX IF NOT EXISTS audit_by_actor ON audit(actor, id);
+            CREATE INDEX IF NOT EXISTS audit_by_action ON audit(action, id);
             CREATE TABLE IF NOT EXISTS records (
                 record_key TEXT PRIMARY KEY, payload TEXT NOT NULL,
                 version INTEGER NOT NULL DEFAULT 1
@@ -206,9 +208,9 @@ def compact_key(value):
     return re.sub(r"[^a-z0-9]", "", record_key(value))
 
 
-def audit(db, action, target=""):
+def audit(db, action, target="", actor=None):
     db.execute("INSERT INTO audit(actor, action, target) VALUES (?, ?, ?)",
-               (g.user["username"], action, target))
+               (actor if actor is not None else g.user["username"], action, target))
 
 
 INCIDENT_FIELDS = {"data": 10, "comunicado": 200, "descricao": 4000,
@@ -390,6 +392,7 @@ def login():
             db.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash(previous),))
         db.execute("INSERT INTO sessions(token_hash, user_id, expires, tab_hash) VALUES (?, ?, ?, ?)",
                    (token_hash(token), user["id"], now + SESSION_SECONDS, token_hash(tab_token)))
+        audit(db, "session.login", actor=user["username"])
     response = jsonify(dict(profile(user), tab_token=tab_token))
     response.set_cookie(COOKIE, token, httponly=True,
                         samesite="Strict", secure=request.is_secure, path="/")
@@ -405,9 +408,41 @@ def me():
 def logout():
     with database() as db:
         db.execute("DELETE FROM sessions WHERE token_hash = ?", (g.token_hash,))
+        audit(db, "session.logout")
     response = jsonify(ok=True)
     response.delete_cookie(COOKIE, httponly=True, samesite="Strict", secure=request.is_secure, path="/")
     return response
+
+
+@app.get("/api/audit")
+def list_audit():
+    administrator()
+    actor = request.args.get("usuario", "").strip()
+    action = request.args.get("acao", "").strip()
+    if len(actor) > 50 or len(action) > 80:
+        abort(400, "Filtros de auditoria inválidos.")
+    page = max(1, min(1_000_000, request.args.get("page", 1, type=int)))
+    size = 50
+    clauses, values = [], []
+    if actor:
+        clauses.append("actor = ?")
+        values.append(actor)
+    if action:
+        clauses.append("action = ?")
+        values.append(action)
+    where = " WHERE " + " AND ".join(clauses) if clauses else ""
+    with database() as db:
+        db.execute("BEGIN")
+        total = db.execute("SELECT COUNT(*) FROM audit" + where, values).fetchone()[0]
+        events = [dict(row) for row in db.execute(
+            "SELECT id, actor, action, target, created_at FROM audit" + where + " ORDER BY id DESC LIMIT ? OFFSET ?",
+            (*values, size, (page - 1) * size),
+        )]
+        options = {}
+        if request.args.get("options") == "1":
+            options["usuarios"] = [row[0] for row in db.execute("SELECT DISTINCT actor FROM audit ORDER BY actor")]
+            options["acoes"] = [row[0] for row in db.execute("SELECT DISTINCT action FROM audit ORDER BY action")]
+    return jsonify(items=events, total=total, page=page, size=size, **options)
 
 
 @app.route("/api/users", methods=["GET", "POST"])
@@ -537,7 +572,14 @@ def list_records():
             "json_extract(payload, '$.vinculo') AS vinculo, " + RECORD_STATE + " AS situacao FROM records"
             + where + " ORDER BY " + order + " LIMIT ? OFFSET ?", (*values, size, (page - 1) * size)
         )
-        return jsonify(items=[dict(row) for row in result], total=total, page=page, size=size)
+        items = [dict(row) for row in result]
+    has_search = bool(request.args.get("q", "").strip())
+    with database() as db:
+        audit(db, "record.searched" if has_search else "record.listed",
+              json.dumps({"count": total, "page": page, "filtered": bool(has_search or any(
+                  request.args.get(field) for field in ("local", "vinculo")
+              ) or request.args.get("situacao", "todos") != "todos")}))
+    return jsonify(items=items, total=total, page=page, size=size)
 
 
 @app.get("/api/record-filters")
@@ -554,8 +596,9 @@ def get_record():
     key = request.args.get("key", "")
     with database() as db:
         row = db.execute("SELECT payload, version, created_at, updated_at FROM records WHERE record_key = ?", (key,)).fetchone()
-    if row is None:
-        abort(404, "Ficha não encontrada.")
+        if row is None:
+            abort(404, "Ficha não encontrada.")
+        audit(db, "record.viewed", key)
     return jsonify(dict(json.loads(row["payload"]), version=row["version"], key=key,
                         created_at=row["created_at"], updated_at=row["updated_at"]))
 
@@ -632,7 +675,10 @@ def export_records():
             if len(rows) >= 20000 or total_bytes > 24 * 1024 * 1024:
                 abort(413, "A exportação excede o limite de volume. Aplique filtros.")
             rows.append(json.loads(row[0]))
-        audit(db, "export." + args["format"], json.dumps(dict(args, count=len(rows), selected=keys is not None or excluded is not None), ensure_ascii=False))
+        audit(db, "export." + args["format"], json.dumps({
+            "count": len(rows), "selected": keys is not None or excluded is not None,
+            **({"key": args["key"]} if "key" in args else {}),
+        }, ensure_ascii=False))
     return jsonify(rows=rows)
 
 
@@ -1129,6 +1175,21 @@ def record_notes():
                    (key, observed_on, body.strip()))
         audit(db, "record.note_added", key)
     return jsonify(ok=True), 201
+
+
+@app.post("/api/photos/view")
+def audit_photo_view():
+    obj = json_object()
+    key, photo_id = obj.get("key"), obj.get("id")
+    if not isinstance(key, str) or not 1 <= len(key) <= 256 or type(photo_id) is not int or not 1 <= photo_id < 2**63:
+        abort(400, "Imagem inválida.")
+    with database() as db:
+        photo = db.execute("SELECT 1 FROM photos WHERE id = ? AND record_key = ? AND image IS NOT NULL",
+                           (photo_id, key)).fetchone()
+        if photo is None:
+            abort(404, "Imagem não encontrada nesta ficha.")
+        audit(db, "photo.viewed", key + ":" + str(photo_id))
+    return jsonify(ok=True)
 
 
 @app.post("/api/photos/edit")

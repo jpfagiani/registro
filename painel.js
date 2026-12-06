@@ -60,7 +60,7 @@ const roleLabel = role => ({admin:'Administrador', editor:'Editor', consulta:'Co
 const recordControls = ['home-new','home-import','home-import-photos','home-excel','home-pdf','table-import','table-import-photos','new','table-export','profile-edit','profile-export','profile-print'];
 function applyRole() {
  const isAdmin = account?.role === 'admin';
- byId('manage-users').hidden = byId('backup-open').hidden = byId('selection-management').hidden = !isAdmin;
+ byId('manage-users').hidden = byId('audit-open').hidden = byId('backup-open').hidden = byId('selection-management').hidden = !isAdmin;
  byId('excel-select-column').hidden = byId('excel-count').hidden = !canContribute();
  for (const id of recordControls) byId(id).hidden = !canContribute();
  byId('user-badge').textContent = account ? account.username + ' · ' + roleLabel(account.role) : '';
@@ -124,6 +124,89 @@ byId('sign-out').onclick = async () => {
   if (error.status !== 401) displayError(error);
  }
 };
+const auditDialog = byId('audit-dialog');
+const auditActor = byId('audit-actor');
+const auditAction = byId('audit-action');
+const auditRows = byId('audit-rows');
+const auditStatus = byId('audit-status');
+const auditPrev = byId('audit-prev');
+const auditNext = byId('audit-next');
+const auditLabels = {
+ 'session.login':'Entrou no sistema','session.logout':'Saiu do sistema',
+ 'record.searched':'Pesquisou fichas','record.listed':'Listou fichas','record.viewed':'Abriu ficha',
+ 'record.created':'Cadastrou ficha','record.updated':'Editou ficha','record.imported':'Importou fichas',
+ 'record.inativar':'Inativou ficha','record.reativar':'Reativou ficha','record.excluir':'Excluiu ficha',
+ 'record.note_added':'Adicionou anotação','photo.viewed':'Abriu imagem','photo.added':'Adicionou imagem',
+ 'photo.updated':'Editou imagem','photo.deleted':'Excluiu imagem','photo.imported':'Importou imagem',
+ 'photo.classified':'Classificou tatuagem','export.xlsx':'Exportou Excel','export.csv':'Exportou CSV',
+ 'export.pdf':'Gerou relatório PDF','backup.download':'Baixou backup','backup.restore':'Restaurou backup',
+ 'user.created':'Criou usuário','user.role':'Alterou perfil','user.disable':'Desativou usuário',
+ 'user.enable':'Reativou usuário','user.password':'Redefiniu senha','user.revoke':'Revogou sessões'
+};
+const auditLabel = action => Object.hasOwn(auditLabels, action) ? auditLabels[action] : action;
+let auditPage = 1, auditSequence = 0;
+function auditDetails(event) {
+ if (!event.target) return '—';
+ try {
+  const data = JSON.parse(event.target);
+  if (data && typeof data === 'object' && typeof data.count === 'number') {
+   const parts = [data.count + ' registro(s)'];
+   if (data.page) parts.push('Página ' + data.page);
+   if (data.key) parts.push('Matrícula ' + data.key);
+   if (data.selected) parts.push('Seleção da tabela');
+   if (data.filtered) parts.push('Com filtros');
+   return parts.join(' · ');
+  }
+ } catch {}
+ return event.target;
+}
+function setAuditOptions(select, values, initialLabel, label = value => value) {
+ const prior = select.value;
+ select.replaceChildren(new Option(initialLabel, ''), ...values.map(value => new Option(label(value), value)));
+ if (values.includes(prior)) select.value = prior;
+}
+async function showAudit(page = 1, options = false) {
+ const sequence = ++auditSequence;
+ auditStatus.textContent = 'Carregando auditoria…';
+ auditPrev.disabled = auditNext.disabled = true;
+ try {
+  const result = await api('audit?' + new URLSearchParams({
+   usuario:auditActor.value, acao:auditAction.value, page, options:options ? '1' : '0'
+  }));
+  if (sequence !== auditSequence || !auditDialog.open) return;
+  if (options) {
+   setAuditOptions(auditActor,result.usuarios,'Todos');
+   setAuditOptions(auditAction,result.acoes,'Todas',auditLabel);
+  }
+  auditPage = result.page;
+  auditRows.replaceChildren();
+  for (const event of result.items) {
+   const row = auditRows.insertRow();
+   for (const value of [savedDate(event.created_at),event.actor,auditLabel(event.action),auditDetails(event)]) {
+    row.insertCell().textContent = value;
+   }
+  }
+  auditStatus.textContent = result.total ? result.total + ' evento(s) · Página ' + result.page : 'Nenhum evento encontrado.';
+  auditPrev.disabled = result.page <= 1;
+  auditNext.disabled = result.page * result.size >= result.total;
+ } catch (error) {
+  if (sequence === auditSequence && auditDialog.open) {
+   auditRows.replaceChildren();
+   auditStatus.textContent = error.message;
+  }
+ }
+}
+byId('audit-open').onclick = () => {
+ if (account?.role !== 'admin') return;
+ auditActor.value = auditAction.value = '';
+ auditRows.replaceChildren();
+ auditDialog.showModal();
+ showAudit(1,true);
+};
+auditActor.onchange = auditAction.onchange = () => showAudit();
+auditPrev.onclick = () => showAudit(auditPage - 1);
+auditNext.onclick = () => showAudit(auditPage + 1);
+auditDialog.addEventListener('close', () => { auditSequence++; auditRows.replaceChildren(); });
 const usersDialog = byId('users-dialog');
 const usersStatus = byId('users-status');
 const userForm = byId('user-form');
@@ -286,8 +369,20 @@ function bindPhotoChoice(input, item, label) {
   updatePhotoSelection();
  };
 }
-function openPhotoView(item, source, label) {
- if (!source || !photoRow) return;
+async function openPhotoView(item, source, label) {
+ if (!source || !photoRow || photoView.open) return;
+ const row = photoRow;
+ try {
+  await api('photos/view', {key:row.key, id:item.id});
+ } catch (error) {
+  if (photoRow === row && profile.open) {
+   const status = byId('profile-status');
+   status.textContent = error.message;
+   status.hidden = false;
+  }
+  return;
+ }
+ if (photoRow !== row || !profile.open || photoView.open) return;
  byId('photo-view-title').textContent = label;
  const image = byId('photo-view-image');
  image.src = source;
