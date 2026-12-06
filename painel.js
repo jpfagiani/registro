@@ -227,6 +227,7 @@ function clearPhotos() {
  byId('photo-placeholder').hidden = false;
  byId('main-photo-button').textContent = 'Adicionar foto';
  photoGallery.replaceChildren();
+ byId('repercussion-media').replaceChildren();
  photoStatus.textContent = '';
 }
 profile.addEventListener('close', clearPhotos);
@@ -240,7 +241,7 @@ function renderPhotoCards(items) {
   byId('photo-placeholder').hidden = true;
   byId('main-photo-button').textContent = 'Trocar foto';
  }
- for (const [category, phase, label] of photoGroups) {
+ for (const [category, phase, label] of [...photoGroups, ['repercussao', '', 'Fotos de repercussão']]) {
   const matching = items.filter(item => item.category === category && (category !== 'tatuagem' || (item.tattoo_phase || '') === phase));
   if (category === 'tatuagem' && !phase && !matching.length) continue;
   const heading = document.createElement('h4');
@@ -298,7 +299,7 @@ function renderPhotoCards(items) {
   const group = document.createElement('section');
   group.className = 'photo-group';
   group.append(sectionHeader, grid);
-  photoGallery.append(group);
+  (category === 'repercussao' ? byId('repercussion-media') : photoGallery).append(group);
  }
 }
 async function showPhotos(row, message) {
@@ -407,6 +408,14 @@ function createWebLink(value, label) {
   return null;
  }
 }
+function appendRepercussion(element, text) {
+ for (const part of text.split(/(https?:\/\/[^\s<>"']+)/gi)) {
+  const url = part.replace(/[.,;!?]+$/, '');
+  const link = createWebLink(url, url);
+  if (link) element.append(link, part.slice(url.length));
+  else element.append(part);
+ }
+}
 function openProfile(row, fromLookup = false) {
  const profileStatus = byId('profile-status');
  profileStatus.hidden = true;
@@ -414,16 +423,16 @@ function openProfile(row, fromLookup = false) {
 
  const facts = byId('profile-fields');
  facts.replaceChildren();
- const labels = {matricula:'Matrícula', vulgo:'Vulgo', vinculo:'Vínculo informado', local:'Localização', funcao:'Função / observação', repercussao:'Repercussão', informacoes:'Informações adicionais'};
+ const labels = {matricula:'Matrícula', vulgo:'Vulgo', vinculo:'Facção', local:'Localização', funcao:'Função', repercussao:'Repercussão', informacoes:'Informações adicionais'};
  for (const [field, label] of Object.entries(labels)) {
   const fact = document.createElement('div');
-  fact.className = field === 'informacoes' ? 'fact wide' : 'fact';
+  fact.className = field === 'informacoes' ? 'fact wide' : field === 'repercussao' ? 'fact fact-repercussion' : 'fact';
   const term = document.createElement('dt');
   const value = document.createElement('dd');
   term.textContent = label;
-  const link = field === 'repercussao' ? createWebLink(row[field], row[field]) : null;
   const text = field === 'informacoes' ? (row[field] || '').replace(/(?:\r?\n[ \t]*){3,}/g, '\n\n') : row[field];
-  value.append(link ?? (text || '—'));
+  if (field === 'repercussao') appendRepercussion(value, text || '—');
+  else value.append(text || '—');
   fact.append(term, value);
   facts.append(fact);
  }
@@ -504,7 +513,7 @@ function showTable() {
 byId('go-table').onclick = showTable;
 const columnLabels = {
  nome:'Nome', matricula:'Matrícula', vulgo:'Vulgo / Apelido',
- vinculo:'Vínculo informado', funcao:'Função / Observação', local:'Localização',
+ vinculo:'Facção', funcao:'Função', local:'Localização',
  repercussao:'Repercussão', ocorrencias:'Faltas disciplinares', informacoes:'Informações adicionais'
 };
 const aliases = {
@@ -764,6 +773,7 @@ function openEditor(row = null, fromLookup = false) {
  form.reset();
  byId('error').textContent = '';
  byId('edit-review').hidden = true;
+ byId('editor-repercussion-photo').hidden = !row;
  byId('editor-title').textContent = row ? 'Editar ficha' : 'Novo registro';
  byId('editor').querySelector('button.primary').textContent = row ? 'Salvar alterações' : 'Salvar registro';
  for (const field of Object.keys(columnLabels)) {
@@ -774,6 +784,7 @@ function openEditor(row = null, fromLookup = false) {
 }
 byId('home-new').onclick = byId('new').onclick = () => openEditor();
 byId('cancel').onclick = () => editor.close();
+byId('editor-repercussion-photo').onclick = () => openPhotoEditor('repercussao');
 byId('edit-review').onclick = async () => {
  const previous = editing;
  try {

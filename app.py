@@ -33,7 +33,7 @@ FIELDS = {
     "ocorrencias": 30000, "informacoes": 30000,
 }
 ROLES = ("admin", "editor", "consulta")
-PHOTO_CATEGORIES = ("principal", "trajetoria", "tatuagem", "diversas")
+PHOTO_CATEGORIES = ("principal", "trajetoria", "tatuagem", "diversas", "repercussao")
 PHOTO_LIMIT = 8 * 1024 * 1024
 app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 24 * 1024 * 1024
@@ -117,7 +117,7 @@ def initialize():
             CREATE TABLE IF NOT EXISTS photos (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 record_key TEXT NOT NULL REFERENCES records(record_key) ON DELETE CASCADE,
-                category TEXT NOT NULL CHECK(category IN ('principal', 'trajetoria', 'tatuagem', 'diversas')),
+                category TEXT NOT NULL CHECK(category IN ('principal', 'trajetoria', 'tatuagem', 'diversas', 'repercussao')),
                 location TEXT NOT NULL, description TEXT NOT NULL,
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 image BLOB
@@ -133,6 +133,23 @@ def initialize():
             for column in fields:
                 if column not in present:
                     db.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
+
+        schema = db.execute("SELECT sql FROM sqlite_master WHERE name = 'photos' AND type = 'table'").fetchone()[0]
+        if "'repercussao'" not in schema:
+            # Preserve identifiers, image bytes, dates and indexes for existing installations.
+            previous_sequence = db.execute("SELECT seq FROM sqlite_sequence WHERE name = 'photos'").fetchone()
+            expanded = schema.replace("'diversas')", "'diversas', 'repercussao')", 1)
+            if expanded == schema:
+                raise RuntimeError("Formato da tabela de fotos incompatível com a migração.")
+            db.execute(expanded.replace("CREATE TABLE photos", "CREATE TABLE photos_repercussao", 1))
+            db.execute("INSERT INTO photos_repercussao SELECT * FROM photos")
+            db.execute("DROP TABLE photos")
+            db.execute("ALTER TABLE photos_repercussao RENAME TO photos")
+            if previous_sequence is not None:
+                db.execute("DELETE FROM sqlite_sequence WHERE name = 'photos'")
+                db.execute("INSERT INTO sqlite_sequence(name, seq) VALUES ('photos', ?)", (previous_sequence[0],))
+            db.execute("CREATE INDEX photos_by_record ON photos(record_key, category, id)")
+            db.execute("CREATE UNIQUE INDEX one_main_photo ON photos(record_key) WHERE category = 'principal'")
 
 
 def username_key(value):

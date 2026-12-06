@@ -158,7 +158,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 #editor h2{flex:none;padding:var(--editor-inset) var(--editor-inset) 12px}
 #editor .editor-content{overflow:auto;padding:4px var(--editor-inset) 14px;min-height:0}
 #editor .fields{margin:0;gap:14px 18px}
-#editor textarea{min-height:106px;resize:vertical}
+#editor .fields textarea{height:120px;min-height:0;resize:none;overflow:auto}
 #editor #edit-review{margin-top:12px}
 #editor .editor-actions{flex:none;padding:12px var(--editor-inset);background:var(--white)}
 @media(min-width:850px){
@@ -173,9 +173,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .table-wrap .record-name-button{display:block;width:100%;min-height:36px;padding:4px 0;border:0;border-radius:4px;background:transparent;text-align:left;color:var(--link);font:inherit;font-weight:700;white-space:normal;overflow-wrap:anywhere}
 .table-wrap .record-name-button:hover{text-decoration:underline}
 #editor .editor-name input{width:100%}
-#editor .editor-id input{width:calc(14ch + 24px);max-width:100%;font-variant-numeric:tabular-nums}
-@media (min-width:521px){#editor .editor-name{grid-column:1/-1}}
-@media (min-width:850px){#editor .editor-name{grid-column:span 2}}
+#editor .editor-id input{width:100%;min-width:0;font-variant-numeric:tabular-nums}
 #excel-select-column input,.excel-row-choice,.backup-options input{width:17px;height:17px;min-height:0;margin:0;accent-color:var(--link)}
 #excel-count{margin:8px 12px}
 .backup-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;padding:10px 14px;border:1px solid var(--line);border-radius:12px}
@@ -211,6 +209,30 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 #panel-header .brand-name{color:inherit;line-height:1.2;overflow-wrap:anywhere}
 #panel-header .brand-emblem{display:block;flex:none;width:40px;height:40px;object-fit:contain}
 @media(max-width:620px){#panel-header{height:auto;min-height:60px;padding-block:8px;gap:10px;flex-wrap:wrap}#panel-header .header-actions{flex-wrap:wrap}#panel-header .brand-emblem{width:34px;height:34px}}
+/* Dimensionamento dos campos de edição */
+#editor .fields{align-items:start}
+#editor .fields label{align-content:start}
+#editor .fields input,#editor .fields textarea{font-weight:450}
+#editor :is(.editor-long,.editor-info) textarea{width:100%}
+#editor .editor-function textarea{width:100%;height:82px}
+#editor .editor-info{grid-column:1/-1}
+#editor .editor-repercussion{min-width:0;display:grid;gap:8px;justify-items:stretch}
+#editor-repercussion-photo{justify-self:start}
+#editor .editor-location{min-width:0}
+#editor .editor-location input{width:100%}
+@media(min-width:850px){
+ #editor .fields{grid-template-columns:repeat(12,minmax(0,1fr))}
+ #editor .editor-name{grid-column:span 9}
+ #editor .editor-id,#editor .editor-location{grid-column:span 3}
+ #editor .editor-vulgo{grid-column:span 2}
+ #editor .editor-faction{grid-column:span 3}
+ #editor .editor-function{grid-column:span 4}
+ #editor :is(.editor-vulgo,.editor-faction,.editor-location) input,
+ #editor .editor-function textarea{height:42px;min-height:42px}
+ #editor .editor-long{grid-column:span 6}
+}
+#profile-fields .fact-repercussion{grid-column:1/-1}
+#profile-fields .fact-repercussion a{overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -256,13 +278,13 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <div class="toolbar">
 <label>Busca<input id="search" type="search" placeholder="Nome, matrícula, vulgo ou função"></label>
 <label>Localização<select id="location"></select></label>
-<label>Vínculo informado<select id="group"></select></label>
+<label>Facção<select id="group"></select></label>
 <button id="clear">Limpar filtros</button>
 </div>
 <div class="summary"><strong id="count" aria-live="polite"></strong><div class="actions"><button id="print">Relatório em PDF</button><button id="table-excel" disabled>Exportar Excel</button><button id="export">Exportar CSV</button></div></div>
 <div class="table-wrap" tabindex="0" aria-label="Tabela de registros"><table>
 
-<thead><tr><th id="excel-select-column" scope="col" hidden><input type="checkbox" id="excel-all" aria-label="Selecionar todos os registros filtrados para Excel" title="Selecionar todos os registros filtrados"></th><th class="record-name-column" scope="col">Nome</th><th class="record-id-column" scope="col">Matrícula</th><th>Vulgo</th><th>Vínculo informado</th><th>Localização</th></tr></thead>
+<thead><tr><th id="excel-select-column" scope="col" hidden><input type="checkbox" id="excel-all" aria-label="Selecionar todos os registros filtrados para Excel" title="Selecionar todos os registros filtrados"></th><th class="record-name-column" scope="col">Nome</th><th class="record-id-column" scope="col">Matrícula</th><th>Vulgo</th><th>Facção</th><th>Localização</th></tr></thead>
 <tbody id="rows"></tbody></table></div>
 <p id="excel-count" class="muted" role="status" hidden></p><div class="actions"><button id="table-prev" disabled>Anterior</button><button id="table-next" disabled>Próxima</button></div>
 </section>
@@ -278,12 +300,16 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <div class="editor-content"><div class="fields">
 <label class="editor-name">Nome<input name="nome" required maxlength="300"></label>
 <label class="editor-id">Matrícula<input name="matricula" required maxlength="64"></label>
-<label>Vulgo<input name="vulgo" maxlength="1500"></label>
-<label>Vínculo informado<input name="vinculo" maxlength="512"></label>
-<label>Localização<input name="local" required maxlength="3000"></label>
-<label>Repercussão<input name="repercussao" maxlength="12000"></label>
-<label class="wide">Função / observação<textarea name="funcao" maxlength="12000"></textarea></label>
-<label class="wide">Informações adicionais<textarea name="informacoes" maxlength="30000"></textarea></label><label class="wide">Faltas disciplinares (uma por linha)<textarea name="ocorrencias" maxlength="30000"></textarea></label>
+<label class="editor-vulgo">Vulgo<input name="vulgo" maxlength="1500"></label>
+<label class="editor-function">Função<textarea name="funcao" maxlength="12000"></textarea></label>
+<label class="editor-faction">Facção<input name="vinculo" maxlength="512"></label>
+<label class="editor-location">Localização<input name="local" required maxlength="3000"></label>
+<label class="editor-info">Informações adicionais<textarea name="informacoes" maxlength="30000"></textarea></label>
+<div class="editor-long editor-repercussion">
+ <label>Repercussão<textarea name="repercussao" maxlength="12000" placeholder="Informações relevantes e links https://"></textarea></label>
+ <button type="button" id="editor-repercussion-photo" hidden>Adicionar foto</button>
+</div>
+<label class="editor-long">Faltas disciplinares (uma por linha)<textarea name="ocorrencias" maxlength="30000"></textarea></label>
 </div><button type="button" id="edit-review" hidden>Conferir versão atual</button><p id="error" role="alert"></p></div><div class="actions editor-actions"><button class="primary">Salvar registro</button><button type="button" id="cancel">Cancelar</button></div></form></dialog>
 <dialog id="profile" data-layout="largura-do-painel" aria-labelledby="profile-name">
 <div class="profile-content" id="profile-content" tabindex="0" aria-label="Conteúdo da ficha">
@@ -296,6 +322,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
  </div><div><div class="muted">Ficha individual</div><h2 id="profile-name"></h2></div></div>
 <p id="record-dates" class="muted"></p>
 <dl id="profile-fields" class="fields"></dl>
+<section id="repercussion-media" aria-label="Fotos de repercussão"></section>
 <section class="photo-group profile-notes" aria-labelledby="notes-title">
  <div class="photo-category-header"><h3 id="notes-title">Histórico de informações</h3><button id="note-add" class="photo-category-button" type="button">Adicionar informação</button></div>
  <p id="notes-status" class="muted" role="status"></p>
@@ -350,7 +377,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
  <form id="photo-form">
   <div class="fields">
    <label class="wide">Categoria<select name="category" id="photo-category">
-    <option value="trajetoria">Bilhetes</option><option value="principal">Foto principal</option><option value="diversas">Fotos diversas</option><option value="tatuagem">Tatuagens</option>
+    <option value="trajetoria">Bilhetes</option><option value="principal">Foto principal</option><option value="diversas">Fotos diversas</option><option value="repercussao">Repercussão</option><option value="tatuagem">Tatuagens</option>
    </select></label>
    <label>Data da observação<input name="observed_on" type="date" required></label>
    <label id="tattoo-phase" hidden>Origem da tatuagem<select name="tattoo_phase"><option value="">Selecione</option><option value="inclusao">Tatuagens</option><option value="unidade">Tatuagens Posteriores</option></select></label>
