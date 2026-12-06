@@ -486,9 +486,24 @@ def record_filter(args):
     return (" WHERE " + " AND ".join(clauses) if clauses else ""), values
 
 
+RECORD_ORDER = {
+    "nome": "normalize(json_extract(payload, '$.nome')), record_key",
+    "matricula": (
+        "CASE WHEN compact(record_key) <> '' AND compact(record_key) NOT GLOB '*[^0-9]*' THEN 0 ELSE 1 END, "
+        "CASE WHEN compact(record_key) <> '' AND compact(record_key) NOT GLOB '*[^0-9]*' "
+        "THEN length(ltrim(compact(record_key), '0')) ELSE 0 END, "
+        "CASE WHEN compact(record_key) <> '' AND compact(record_key) NOT GLOB '*[^0-9]*' "
+        "THEN ltrim(compact(record_key), '0') ELSE record_key END, record_key"
+    ),
+}
+
+
 @app.get("/api/records")
 def list_records():
     where, values = record_filter(request.args)
+    order = RECORD_ORDER.get(request.args.get("ordem", "nome"))
+    if order is None:
+        abort(400, "Ordenação inválida.")
     page = max(1, min(1_000_000, request.args.get("page", 1, type=int)))
     size = 50
     with database() as db:
@@ -500,7 +515,7 @@ def list_records():
             "json_extract(payload, '$.vulgo') AS vulgo, "
             "json_extract(payload, '$.local') AS local, "
             "json_extract(payload, '$.vinculo') AS vinculo, " + RECORD_STATE + " AS situacao FROM records"
-            + where + " ORDER BY record_key LIMIT ? OFFSET ?", (*values, size, (page - 1) * size)
+            + where + " ORDER BY " + order + " LIMIT ? OFFSET ?", (*values, size, (page - 1) * size)
         )
         return jsonify(items=[dict(row) for row in result], total=total, page=page, size=size)
 

@@ -294,6 +294,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 #photo-view-image{display:block;width:100%;max-height:62dvh;object-fit:contain;background:var(--deep);border-radius:12px}
 #photo-view-description{white-space:pre-wrap;overflow-wrap:anywhere}
 #main-photo-view{padding:0;border:0;background:none;line-height:0;min-height:0}
+/* Ordenação por cabeçalho */
+.table-wrap .table-sort-button{display:inline-flex;align-items:center;gap:5px;padding:2px 0;border:0;background:transparent;color:inherit;min-height:26px;text-align:left;font:inherit;font-weight:700}
+.table-wrap .table-sort-button:hover{text-decoration:underline}
+.table-wrap th[aria-sort="ascending"] .table-sort-button span::after{content:"↑"}
 </style>
 </head>
 <body>
@@ -354,7 +358,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 </div>
 <div class="table-wrap" tabindex="0" aria-label="Tabela de registros"><table>
 
-<thead><tr><th id="excel-select-column" scope="col" hidden><input type="checkbox" id="excel-all" aria-label="Selecionar todos os registros filtrados" title="Selecionar todos os registros filtrados"></th><th class="record-name-column" scope="col">Nome</th><th class="record-id-column" scope="col">Matrícula</th><th>Vulgo</th><th>Facção</th><th>Localização</th></tr></thead>
+<thead><tr><th id="excel-select-column" scope="col" hidden><input type="checkbox" id="excel-all" aria-label="Selecionar todos os registros filtrados" title="Selecionar todos os registros filtrados"></th><th id="name-sort-header" class="record-name-column" scope="col" aria-sort="ascending"><button type="button" id="sort-by-name" class="table-sort-button">Nome <span aria-hidden="true"></span></button></th><th id="registration-sort-header" class="record-id-column" scope="col" aria-sort="none"><button type="button" id="sort-by-registration" class="table-sort-button">Matrícula <span aria-hidden="true"></span></button></th><th>Vulgo</th><th>Facção</th><th>Localização</th></tr></thead>
 <tbody id="rows"></tbody></table></div>
 <p id="excel-count" class="muted" role="status" hidden></p><div class="actions"><button id="table-prev" disabled>Anterior</button><button id="table-next" disabled>Próxima</button></div>
 </section>

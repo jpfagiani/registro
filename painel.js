@@ -982,11 +982,21 @@ async function refresh() {
   await render();
  } catch (error) { if (account === user) displayError(error); }
 }
+let tableOrder = 'nome';
+function sortTable(field) {
+ if (tableOrder === field) return;
+ tableOrder = field;
+ byId('name-sort-header').setAttribute('aria-sort', field === 'nome' ? 'ascending' : 'none');
+ byId('registration-sort-header').setAttribute('aria-sort', field === 'matricula' ? 'ascending' : 'none');
+ render();
+}
+byId('sort-by-name').onclick = () => sortTable('nome');
+byId('sort-by-registration').onclick = () => sortTable('matricula');
 async function render(page = 1) {
  if (!account) return;
  const sequence = ++tableSequence;
  try {
-  const result = await api('records?' + new URLSearchParams({...tableFilters(),page}));
+  const result = await api('records?' + new URLSearchParams({...tableFilters(),page,ordem:tableOrder}));
   if (sequence !== tableSequence) return;
   tablePage = result.page;
   excelTotal = result.total;
