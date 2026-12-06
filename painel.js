@@ -347,33 +347,14 @@ let photoSequence = 0;
 
 let editingPhoto = null;
 let pendingPhotoDeletion = null;
-const selectedPhotos = new Map();
 const photoView = byId('photo-view-dialog');
 const photoDeleteDialog = byId('photo-delete-dialog');
-const mainPhotoChoice = byId('main-photo-choice');
 const canDeletePhotos = () => account?.role === 'admin';
-function updatePhotoSelection() {
- const count = selectedPhotos.size;
- byId('photo-selection-bar').hidden = !count;
- byId('photo-selection-edit').disabled = count !== 1;
- byId('photo-selection-delete').hidden = !canDeletePhotos();
- byId('photo-selection-delete').disabled = !count;
- byId('photo-selection-status').textContent = count + (count === 1 ? ' imagem selecionada' : ' imagens selecionadas');
-}
-function bindPhotoChoice(input, item, label) {
- input.setAttribute('aria-label', 'Selecionar ' + label);
- input.checked = false;
- input.onchange = () => {
-  if (input.checked) selectedPhotos.set(item.id, item);
-  else selectedPhotos.delete(item.id);
-  updatePhotoSelection();
- };
-}
 async function openPhotoView(item, source, label) {
- if (!source || !photoRow || photoView.open) return;
+ if (!photoRow || photoView.open || (item.has_image && !source)) return;
  const row = photoRow;
  try {
-  await api('photos/view', {key:row.key, id:item.id});
+  if (item.has_image) await api('photos/view', {key:row.key, id:item.id});
  } catch (error) {
   if (photoRow === row && profile.open) {
    const status = byId('profile-status');
@@ -385,14 +366,15 @@ async function openPhotoView(item, source, label) {
  if (photoRow !== row || !profile.open || photoView.open) return;
  byId('photo-view-title').textContent = label;
  const image = byId('photo-view-image');
- image.src = source;
- image.alt = item.description || label;
+ image.hidden = !source;
+ if (source) image.src = source;
+ image.alt = source ? item.description || label : '';
  byId('photo-view-description').textContent = [item.location, item.description, datedLabel(item)].filter(Boolean).join(' · ');
  const edit = byId('photo-view-edit'), remove = byId('photo-view-delete');
  edit.hidden = !canContribute();
  remove.hidden = !canDeletePhotos();
  edit.onclick = () => { photoView.close(); openPhotoEditor(item.category, item.tattoo_phase, item); };
- remove.onclick = () => { photoView.close(); openPhotoDelete([item.id]); };
+ remove.onclick = () => { photoView.close(); openPhotoDelete(item.id); };
  photoView.showModal();
 }
 photoView.addEventListener('close', () => {
@@ -400,32 +382,24 @@ photoView.addEventListener('close', () => {
  byId('photo-view-description').textContent = '';
  byId('photo-view-edit').onclick = byId('photo-view-delete').onclick = null;
 });
-function openPhotoDelete(ids) {
- if (!canDeletePhotos() || !photoRow || !ids.length) return;
- pendingPhotoDeletion = {row:photoRow, ids};
- byId('photo-delete-description').textContent = ids.length === 1
-  ? 'Excluir definitivamente a imagem selecionada?'
-  : 'Excluir definitivamente as ' + ids.length + ' imagens selecionadas?';
+function openPhotoDelete(id) {
+ if (!canDeletePhotos() || !photoRow) return;
+ pendingPhotoDeletion = {row:photoRow, id};
+ byId('photo-delete-description').textContent = 'Deseja excluir este item definitivamente?';
  byId('photo-delete-error').textContent = '';
  photoDeleteDialog.showModal();
 }
 photoDeleteDialog.addEventListener('close', () => { pendingPhotoDeletion = null; });
-byId('photo-selection-edit').onclick = () => {
- if (selectedPhotos.size !== 1) return;
- const item = selectedPhotos.values().next().value;
- openPhotoEditor(item.category, item.tattoo_phase, item);
-};
-byId('photo-selection-delete').onclick = () => openPhotoDelete([...selectedPhotos.keys()]);
 byId('photo-delete-confirm').onclick = async () => {
  const pending = pendingPhotoDeletion;
  if (!pending || !canDeletePhotos()) return;
  const button = byId('photo-delete-confirm');
  button.disabled = true;
  try {
-  const result = await api('photos/delete', {key:pending.row.key, ids:pending.ids, confirmation:'EXCLUIR'});
+  await api('photos/delete', {key:pending.row.key, ids:[pending.id], confirmation:'EXCLUIR'});
   if (photoDeleteDialog.open) photoDeleteDialog.close();
   if (photoRow === pending.row && profile.open) {
-   showPhotos(pending.row, result.count === 1 ? 'Imagem excluída.' : result.count + ' imagens excluídas.');
+   showPhotos(pending.row, 'Item excluído.');
    showNotes(pending.row);
   }
  } catch (error) {
@@ -438,11 +412,6 @@ function clearPhotos() {
  for (const url of photoUrls) URL.revokeObjectURL(url);
  photoUrls.clear();
  photoRow = null;
- selectedPhotos.clear();
- updatePhotoSelection();
- byId('main-photo-choice-label').hidden = true;
- mainPhotoChoice.checked = false;
- mainPhotoChoice.onchange = null;
  byId('main-photo-view').hidden = true;
  byId('main-photo-view').onclick = null;
  photoHeading.hidden = true;
@@ -459,6 +428,7 @@ function clearPhotos() {
 profile.addEventListener('close', clearPhotos);
 function renderPhotoCards(items) {
  const main = items.find(item => item.category === 'principal');
+ byId('main-photo-button').hidden = Boolean(main) || !canContribute();
  if (main) {
 
   byId('main-photo-date').textContent = main.observed_on ? observedDate(main.observed_on) : savedDate(main.created_at);
@@ -471,11 +441,6 @@ function renderPhotoCards(items) {
    mainView.onclick = () => openPhotoView(main, photoHeading.src, 'Foto principal');
    byId('photo-placeholder').hidden = true;
   });
-  byId('main-photo-button').textContent = 'Trocar foto';
-  if (canContribute()) {
-   byId('main-photo-choice-label').hidden = false;
-   bindPhotoChoice(mainPhotoChoice, main, 'foto principal');
-  }
  }
  for (const [category, phase, label] of [...photoGroups, ['repercussao', '', 'Fotos de repercussão']]) {
   const matching = items.filter(item => item.category === category && (category !== 'tatuagem' || (item.tattoo_phase || '') === phase));
@@ -520,14 +485,12 @@ function renderPhotoCards(items) {
     caption.append(classify);
    }
    card.append(caption);
-   if (canContribute()) {
-    const choice = document.createElement('label');
-    choice.className = 'photo-choice';
-    const input = document.createElement('input');
-    input.type = 'checkbox';
-    bindPhotoChoice(input, item, item.description || label);
-    choice.append(input, 'Selecionar');
-    card.append(choice);
+   if (!item.has_image) {
+    const detailsButton = document.createElement('button');
+    detailsButton.type = 'button';
+    detailsButton.textContent = 'Ver detalhes';
+    detailsButton.onclick = () => openPhotoView(item, '', label);
+    caption.append(detailsButton);
    }
    grid.append(card);
   }
@@ -554,7 +517,7 @@ async function showPhotos(row, message) {
  clearPhotos();
  const sequence = photoSequence;
  photoRow = row;
- byId('main-photo-button').hidden = !canContribute();
+ byId('main-photo-button').hidden = true;
  photoStatus.textContent = 'Carregando fotos…';
  try {
   const items = await api('photos?' + new URLSearchParams({matricula:row.matricula}));
@@ -590,7 +553,7 @@ function openPhotoEditor(category, phase = '', item = null) {
  if (!photoRow || !canContribute()) return;
  editingPhoto = item;
  photoForm.reset();
- byId('photo-title').textContent = item ? 'Editar imagem' : 'Adicionar foto ou tatuagem';
+ byId('photo-title').textContent = item ? 'Editar' : 'Adicionar foto ou tatuagem';
  photoCategory.disabled = Boolean(item);
  photoCategory.value = category;
  photoForm.elements.namedItem('tattoo_phase').value = phase || '';

@@ -167,15 +167,12 @@ instalam python3-libarchive-c se necessário.
 
 ## Gerenciar imagens da ficha
 
-Clique na imagem para abrir a visualização ampliada. Também é possível
-marcar os checkboxes para exibir as ações de imagens na ficha. Editores e
-administradores podem editar uma imagem por vez, atualizar seus dados
-e anexar outra foto para substituí-la. Administradores podem excluir
-uma ou mais imagens selecionadas após confirmar a operação. As ações
-de imagem não modificam a ficha nem as outras imagens.
+Clique na foto principal ou em uma foto da galeria para abrir a visualização.
+Editores e administradores podem usar Editar para atualizar os dados ou anexar
+outra foto. Administradores podem usar Excluir e confirmar a remoção da foto
+aberta. Quando a ficha está sem foto principal, use Adicionar foto.
+As ações da janela não modificam a ficha nem as demais fotos.
 
-Matrículas numéricas novas recebem pontos de agrupamento. O hífen e o
-dígito final são opcionais. As matrículas já gravadas mantêm seus valores.
 
 ## Auditoria por usuário
 

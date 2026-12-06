@@ -285,10 +285,6 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 #photo-import-replace-label{display:flex;align-items:center;gap:8px;margin-bottom:12px}
 #photo-import-replace{width:17px;height:17px;min-height:0;margin:0;padding:0}
 @media(min-width:1000px){.home-tools{grid-template-columns:repeat(5,minmax(0,1fr))}}
-#profile .photo-selection-bar{position:sticky;top:0;z-index:2;padding:8px 10px;background:var(--white);border:1px solid var(--line);border-radius:12px}
-#profile .photo-choice{display:flex;align-items:center;gap:6px;font-size:13px;max-width:100%}
-#profile .photo-choice input{width:17px;height:17px;min-height:0;margin:0;padding:0;accent-color:var(--link)}
-#profile .photo-card .photo-choice{padding:8px 10px}
 #photo-delete-error{color:var(--danger)}
 #photo-view-dialog{width:min(840px,94vw)}
 #photo-view-image{display:block;width:100%;max-height:62dvh;object-fit:contain;background:var(--deep);border-radius:12px}
@@ -441,18 +437,12 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   <button type="button" id="main-photo-view" aria-label="Abrir foto principal" hidden><img id="profile-photo" class="profile-photo" alt="Foto principal da ficha" hidden></button>
   <span id="photo-placeholder" class="photo-placeholder">Sem foto</span>
   <small id="main-photo-date" class="muted"></small>
-  <label id="main-photo-choice-label" class="photo-choice" hidden><input id="main-photo-choice" type="checkbox"> Selecionar</label>
   <button id="main-photo-button" type="button">Adicionar foto</button>
  </div>
  <div><div class="muted">Ficha individual</div><h2 id="profile-name"></h2><span id="profile-inactive" class="inactive-label" hidden>Inativo</span></div>
  <dl class="profile-registration"><div class="fact"><dt>Matrícula</dt><dd id="profile-registration"></dd></div></dl>
 </div>
 <p id="record-dates" class="muted"></p>
-<div class="actions photo-selection-bar" id="photo-selection-bar" hidden aria-label="Ações das imagens">
- <button type="button" id="photo-selection-edit" disabled>Editar imagem</button>
- <button type="button" id="photo-selection-delete" class="danger-action" disabled hidden>Excluir imagens</button>
- <span id="photo-selection-status" class="muted" role="status"></span>
-</div>
 <dl id="profile-summary-fields" aria-label="Dados principais da ficha"></dl>
 <dl id="profile-fields" class="fields"></dl>
 <section id="repercussion-media" aria-label="Fotos de repercussão"></section>
@@ -562,16 +552,16 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 </dialog>
 
 <dialog id="photo-view-dialog" aria-labelledby="photo-view-title">
- <h2 id="photo-view-title">Imagem da ficha</h2>
+ <h2 id="photo-view-title">Foto da ficha</h2>
  <img id="photo-view-image" alt="">
  <p id="photo-view-description"></p>
- <div class="actions"><button type="button" id="photo-view-edit" hidden>Editar imagem</button><button type="button" id="photo-view-delete" class="danger-action" hidden>Excluir imagem</button><form method="dialog"><button>Voltar</button></form></div>
+ <div class="actions"><button type="button" id="photo-view-edit" hidden>Editar</button><button type="button" id="photo-view-delete" class="danger-action" hidden>Excluir</button><form method="dialog"><button>Voltar</button></form></div>
 </dialog>
 <dialog id="photo-delete-dialog" aria-labelledby="photo-delete-title">
- <h2 id="photo-delete-title">Excluir imagens</h2>
+ <h2 id="photo-delete-title">Confirmar exclusão</h2>
  <p id="photo-delete-description"></p>
  <p id="photo-delete-error" role="alert"></p>
- <div class="actions"><button type="button" id="photo-delete-confirm" class="danger-action">Excluir imagens</button><form method="dialog"><button>Cancelar</button></form></div>
+ <div class="actions"><button type="button" id="photo-delete-confirm" class="danger-action">Excluir</button><form method="dialog"><button>Cancelar</button></form></div>
 </dialog>
 <dialog id="photo-dialog" aria-labelledby="photo-title">
  <h2 id="photo-title">Adicionar foto ou tatuagem</h2>
