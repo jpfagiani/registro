@@ -6,7 +6,7 @@
 <title>Painel de registros</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f6efdf;color:#1f1a13;font:16px system-ui,sans-serif}header{background:#1f1a12;color:white;padding:20px max(5vw,20px);display:flex;justify-content:space-between;align-items:center;gap:16px}header strong{letter-spacing:.06em}header span{font-size:14px;color:#ece0c5}main{width:min(1440px,90%);margin:48px auto}h1{font-size:clamp(32px,5vw,48px);letter-spacing:-.045em;margin:0}h2{margin:0;font-size:20px}p{color:#584424}.intro,.toolbar,.summary,.actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.intro,.summary{justify-content:space-between}.intro{margin-bottom:24px}.panel{background:white;border:1px solid #e7d7b5;border-radius:16px;overflow:hidden;box-shadow:0 8px 26px #1f1a120b}.toolbar,.summary{padding:18px 22px}.toolbar{background:#f7f9fc;align-items:end;border-bottom:1px solid #e7d7b5}.toolbar label:first-child{flex:1;min-width:min(100%,240px)}label{display:grid;gap:6px;font-size:14px;font-weight:650}input,select,textarea,button{font:inherit;border-radius:8px;padding:10px 12px;border:1px solid #c5a66a;background:white;color:inherit;min-width:0}button{cursor:pointer;font-weight:650;font-size:14px}button:hover{background:#f5eddb}.primary{background:#5a4525;color:white;border-color:#5a4525}.primary:hover{background:#453620}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;min-width:920px}th{background:#f5eddb;color:#43351f;font-size:14px}th,td{padding:15px;border-top:1px solid #ece0c5;vertical-align:middle}tbody tr:hover{background:#fcf9f2}.person{display:flex;align-items:center;gap:12px;font-weight:700}.avatar{display:grid;place-items:center;background:#f3ead7;color:#4b3a21;border-radius:10px;width:38px;height:38px;flex:none;font-size:13px}.tag{background:#f6f0e0;padding:5px 9px;border-radius:6px;white-space:nowrap;font-size:14px}.muted{font-size:14px;color:#664f28}.empty{text-align:center;padding:40px}dialog{width:min(620px,92vw);border:1px solid #e7d7b5;border-radius:16px;padding:24px;color:inherit}dialog::backdrop{background:#1f1a1288}.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:20px 0}.wide{grid-column:1/-1}pre{white-space:pre-wrap;font:inherit;color:#43351f}.status{min-height:1.4em}@media(max-width:520px){main{margin:24px auto}.fields{grid-template-columns:1fr}}@media print{header,.toolbar,.actions,td button,.status{display:none!important}main{width:100%;margin:0}table{min-width:0}th,td{padding:5px}.panel{box-shadow:none}}
-.person button{padding:0;border:0;color:#5a4525;background:none;text-align:left;font:inherit}.person button:hover{text-decoration:underline}#profile{width:min(740px,92vw)}.profile-heading{display:flex;gap:14px;align-items:center}.profile-heading .avatar{width:56px;height:56px;font-size:18px}.fact,.incident{background:#f6f0e0;border-radius:8px;padding:13px;overflow-wrap:anywhere}.fact dt{font-size:14px;font-weight:700;color:#584424}.fact dd{margin:4px 0 0;white-space:pre-wrap}.incident{border-left:4px solid #695129;margin:8px 0;white-space:pre-wrap}.incident-list{padding:0;list-style:none}
+.person button{padding:0;border:0;color:#5a4525;background:none;text-align:left;font:inherit}.person button:hover{text-decoration:underline}.profile-heading{display:flex;gap:14px;align-items:center}.profile-heading .avatar{width:56px;height:56px;font-size:18px}.fact,.incident{background:#f6f0e0;border-radius:8px;padding:13px;overflow-wrap:anywhere}.fact dt{font-size:14px;font-weight:700;color:#584424}.fact dd{margin:4px 0 0;white-space:pre-wrap}.incident{border-left:4px solid #695129;margin:8px 0;white-space:pre-wrap}.incident-list{padding:0;list-style:none}
 [hidden]{display:none!important}.brand{border:0;background:none;color:inherit;padding:0;letter-spacing:.06em;text-align:left}.brand:hover{background:none;text-decoration:underline}.home{width:min(850px,100%);margin:clamp(28px,8vh,100px) auto}.home h1{font-size:clamp(35px,6vw,58px)}.home-heading{display:flex;justify-content:space-between;align-items:start;gap:20px;flex-wrap:wrap}.home-heading p{margin:12px 0 26px}.search-box{padding:clamp(16px,4vw,28px)}.search-line{display:flex;gap:10px;margin-top:9px}.search-line input{flex:1;min-width:0;padding:13px 14px}.search-line button{padding-inline:24px}.examples{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:16px}.examples button{padding:5px 9px;background:#f8f2e4;border-color:#e7d7b5;color:#493920}.feedback{margin:24px 0 12px}.result-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}.result-list button{width:100%;display:flex;align-items:center;gap:12px;padding:13px 15px;text-align:left;border-color:#e7d7b5}.result-label{display:grid;gap:3px;flex:1}.result-open{color:#5a4525}@media(max-width:520px){.search-line button{padding-inline:12px}.result-open{display:none}}@media print{#home{display:none!important}}
 .home-tools{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.home-tools button{min-height:42px}.report{display:none}.report h1{font-size:24pt}.report h2{font-size:13pt;margin:0 0 4pt}.report h3{font-size:10pt;margin:8pt 0 2pt}.report p{margin:2pt 0;color:#32281a;white-space:pre-wrap;overflow-wrap:anywhere}.report article{border-top:1px solid #d6bd8b;padding:10pt 0;margin-top:7pt}.report article h2{break-after:avoid}.report p{orphans:3;widows:3}@media print{body.printing-report{background:white;color:#1f1a13;font:10pt system-ui,sans-serif}body.printing-report > :not(#report){display:none!important}body.printing-report #report{display:block}}@page{margin:16mm}
 /* Visual system */
@@ -16,7 +16,8 @@ body>header{height:68px;padding:0 max(calc((100% - 1200px)/2),5vw);background:#f
 header .brand{display:inline-flex;gap:11px;align-items:center;font-size:15px;font-weight:750;letter-spacing:-.015em}
 header .brand-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--deep);color:var(--accent);font-size:20px}
 header .environment{padding:6px 10px;border:1px solid var(--line);border-radius:100px;color:#473820;font-size:12px;font-weight:650;white-space:nowrap}
-main{width:min(1200px,90%);margin:34px auto 60px}.home{width:100%;margin:0}
+:root{--panel-width:min(1200px,90vw)}
+main{width:var(--panel-width);margin:34px auto 60px}.home{width:100%;margin:0}
 .hero{padding:clamp(24px,5vw,66px);border-radius:28px;background:radial-gradient(ellipse at 100% 20%,#3f321e,transparent 47%),linear-gradient(115deg,#16120d,#241e14);position:relative;overflow:hidden;color:white;isolation:isolate}
 .hero::after{content:"";position:absolute;z-index:-1;inset:0 0 0 55%;background:repeating-radial-gradient(ellipse at 100% 4%,transparent 0 27px,#d3b8852d 28px 29px,transparent 30px 46px);mask-image:linear-gradient(100deg,transparent,#000 60%);pointer-events:none}
 .home-heading{align-items:center;margin-bottom:25px}.home h1{font-size:clamp(36px,6vw,67px);line-height:1.02;font-weight:740;letter-spacing:-.06em}.home-heading p{color:#e9dabb;margin:12px 0 0;font-size:clamp(15px,2vw,18px)}
@@ -167,13 +168,36 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
  #editor .fields{grid-template-columns:repeat(3,minmax(0,1fr))}
  #editor .fields .wide{grid-column:auto}
 }
-#excel-select-column{width:145px}
-#excel-select-column label{display:flex;gap:6px;align-items:center}
+#excel-select-column{width:44px}
+.table-wrap #excel-select-column,.table-wrap .record-choice-cell{text-align:center;padding-inline:4px}
+.table-wrap .record-name-column{width:34%}
+.table-wrap .record-id-column{width:calc(14ch + 22px);font-variant-numeric:tabular-nums}
+.table-wrap .record-id-cell{font-variant-numeric:tabular-nums}
+.table-wrap .record-name-button{display:block;width:100%;min-height:36px;padding:4px 0;border:0;border-radius:4px;background:transparent;text-align:left;color:var(--link);font:inherit;font-weight:700;white-space:normal;overflow-wrap:anywhere}
+.table-wrap .record-name-button:hover{text-decoration:underline}
+#editor .editor-name input{width:100%}
+#editor .editor-id input{width:calc(14ch + 24px);max-width:100%;font-variant-numeric:tabular-nums}
+@media (min-width:521px){#editor .editor-name{grid-column:1/-1}}
+@media (min-width:850px){#editor .editor-name{grid-column:span 2}}
 #excel-select-column input,.excel-row-choice,.backup-options input{width:17px;height:17px;min-height:0;margin:0;accent-color:var(--link)}
 #excel-count{margin:8px 12px}
 .backup-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;padding:10px 14px;border:1px solid var(--line);border-radius:12px}
 .backup-options label{display:flex;align-items:center;gap:8px}
 #backup-dialog hr{border:0;border-top:1px solid var(--line);margin:22px 0}
+
+/* Ficha individual em formato ampliado */
+#profile{box-sizing:border-box;width:var(--profile-panel-width,var(--panel-width));max-width:none;height:min(94vh,1100px);height:min(94dvh,1100px);max-height:none;padding:0;border-radius:24px;overflow:hidden;clip-path:inset(0 round 24px)}
+#profile[open]{display:grid;grid-template-rows:minmax(0,1fr) auto}
+.profile-content{min-width:0;min-height:0;margin:12px 12px 0;overflow:auto;overscroll-behavior:contain;padding:clamp(6px,1.6vw,18px);scrollbar-gutter:stable both-edges;scrollbar-width:thin;scrollbar-color:#a18a64 transparent}
+.profile-content .profile-heading{display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(12px,2vw,22px);padding:clamp(12px,2vw,22px)}
+#profile-name{overflow-wrap:anywhere;font-size:clamp(21px,3vw,32px)}
+#profile-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
+#profile-fields .fact{min-width:0;padding:12px 15px}
+#profile-fields dd{overflow-wrap:anywhere}
+#profile .profile-actions{margin:0;padding:12px clamp(15px,2.6vw,30px);background:var(--white);border-top:1px solid var(--line)}
+#profile #record-dates{margin:12px 0}
+@media(min-width:1024px){#profile-fields{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,1fr)}}
+@media(max-width:600px){#profile{height:calc(100dvh - 12px);border-radius:18px;clip-path:inset(0 round 18px)}.profile-content{margin:8px 5px 0}#profile-fields{grid-template-columns:minmax(0,1fr)}#profile .profile-actions{max-height:30dvh;overflow:auto}}
 </style>
 </head>
 <body>
@@ -225,7 +249,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <div class="summary"><strong id="count" aria-live="polite"></strong><div class="actions"><button id="print">Relatório em PDF</button><button id="table-excel" disabled>Exportar Excel</button><button id="export">Exportar CSV</button></div></div>
 <div class="table-wrap" tabindex="0" aria-label="Tabela de registros"><table>
 
-<thead><tr><th id="excel-select-column" hidden><label><input type="checkbox" id="excel-all"> Selecionar tudo</label></th><th>Nome</th><th>Matrícula</th><th>Vulgo</th><th>Vínculo informado</th><th>Localização</th></tr></thead>
+<thead><tr><th id="excel-select-column" scope="col" hidden><input type="checkbox" id="excel-all" aria-label="Selecionar todos os registros filtrados para Excel" title="Selecionar todos os registros filtrados"></th><th class="record-name-column" scope="col">Nome</th><th class="record-id-column" scope="col">Matrícula</th><th>Vulgo</th><th>Vínculo informado</th><th>Localização</th></tr></thead>
 <tbody id="rows"></tbody></table></div>
 <p id="excel-count" class="muted" role="status" hidden></p><div class="actions"><button id="table-prev" disabled>Anterior</button><button id="table-next" disabled>Próxima</button></div>
 </section>
@@ -239,8 +263,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 </section>
 <dialog id="editor" aria-labelledby="editor-title"><h2 id="editor-title">Novo registro</h2><form id="form">
 <div class="editor-content"><div class="fields">
-<label>Nome<input name="nome" required maxlength="300"></label>
-<label>Matrícula<input name="matricula" required maxlength="64"></label>
+<label class="editor-name">Nome<input name="nome" required maxlength="300"></label>
+<label class="editor-id">Matrícula<input name="matricula" required maxlength="64"></label>
 <label>Vulgo<input name="vulgo" maxlength="1500"></label>
 <label>Vínculo informado<input name="vinculo" maxlength="512"></label>
 <label>Localização<input name="local" required maxlength="3000"></label>
@@ -248,7 +272,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <label class="wide">Função / observação<textarea name="funcao" maxlength="12000"></textarea></label>
 <label class="wide">Informações adicionais<textarea name="informacoes" maxlength="30000"></textarea></label><label class="wide">Faltas disciplinares (uma por linha)<textarea name="ocorrencias" maxlength="30000"></textarea></label>
 </div><button type="button" id="edit-review" hidden>Conferir versão atual</button><p id="error" role="alert"></p></div><div class="actions editor-actions"><button class="primary">Salvar registro</button><button type="button" id="cancel">Cancelar</button></div></form></dialog>
-<dialog id="profile" aria-labelledby="profile-name">
+<dialog id="profile" data-layout="largura-do-painel" aria-labelledby="profile-name">
+<div class="profile-content" id="profile-content" tabindex="0" aria-label="Conteúdo da ficha">
 <div class="profile-heading">
  <div class="photo-slot">
   <img id="profile-photo" class="profile-photo" alt="Foto principal da ficha" hidden>
@@ -263,14 +288,15 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
  <p id="notes-status" class="muted" role="status"></p>
  <ul id="notes-list" class="dated-notes"></ul>
 </section>
-<div class="actions"><button class="primary" id="profile-incidents">Ver faltas disciplinares</button><button id="profile-edit">Editar ficha</button><button id="profile-excel">Exportar Excel</button><button id="profile-print">Imprimir</button><button id="profile-pdf">Salvar em PDF</button><form method="dialog"><button id="profile-back">Voltar à tabela</button></form></div>
 
-<p id="profile-status" class="muted" role="status" hidden></p>
 <section class="photo-area" aria-labelledby="photos-title">
  <h3 id="photos-title">Fotos e tatuagens</h3>
  <p id="photos-status" class="muted" role="status"></p>
  <div id="photo-galleries"></div>
 </section>
+<p id="profile-status" class="muted" role="status" hidden></p>
+</div>
+<div class="actions profile-actions"><button class="primary" id="profile-incidents">Ver faltas disciplinares</button><button id="profile-edit">Editar ficha</button><button id="profile-excel">Exportar Excel</button><button id="profile-print">Imprimir</button><button id="profile-pdf">Salvar em PDF</button><form method="dialog"><button id="profile-back">Voltar à tabela</button></form></div>
 </dialog>
 <dialog id="details" aria-labelledby="details-title"><h2 id="details-title">Faltas disciplinares</h2><p id="detail-name"></p><div id="detail-text"></div><form method="dialog"><button id="detail-back">Voltar</button></form></dialog>
 <dialog id="import-dialog" aria-labelledby="import-title">

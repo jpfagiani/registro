@@ -46,13 +46,9 @@ until curl -fsS --max-time 3 http://127.0.0.1:8189/healthz >/dev/null; do
     sleep 1
 done
 systemctl enable --now painel-registros-backup.timer
-<<<<<<< HEAD
 if ! python3 rede.py; then
     echo 'O painel respondeu internamente, mas o acesso HTTPS não foi concluído.' >&2
     echo 'Para retomar sem reinstalar, execute sudo python3 rede.py nesta pasta.' >&2
     exit 1
 fi
 echo 'Instalação concluída. O endereço HTTPS acima passou no teste de acesso local.'
-=======
-python3 rede.py
->>>>>>> feaddcdc71bf8e9629053d253bb6e344b9c38c5b

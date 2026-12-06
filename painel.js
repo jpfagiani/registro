@@ -184,6 +184,11 @@ function displayError(error) {
 }
 const photoUrl = item => '/api/photos/' + item.id;
 const profile = byId('profile');
+const alignProfileWidth = () => {
+ const width = byId('panel-main').getBoundingClientRect().width;
+ if (width > 0) profile.style.setProperty('--profile-panel-width', width + 'px');
+};
+window.addEventListener('resize', () => { if (profile.open) alignProfileWidth(); });
 const photoForm = byId('photo-form');
 const photoDialog = byId('photo-dialog');
 const photoCategory = byId('photo-category');
@@ -418,7 +423,8 @@ function openProfile(row, fromLookup = false) {
   const value = document.createElement('dd');
   term.textContent = label;
   const link = field === 'repercussao' ? createWebLink(row[field], row[field]) : null;
-  value.append(link ?? (row[field] || '—'));
+  const text = field === 'informacoes' ? (row[field] || '').replace(/(?:\r?\n[ \t]*){3,}/g, '\n\n') : row[field];
+  value.append(link ?? (text || '—'));
   fact.append(term, value);
   facts.append(fact);
  }
@@ -426,7 +432,11 @@ function openProfile(row, fromLookup = false) {
  byId('profile-edit').onclick = () => openEditor(row, fromLookup);
  byId('profile-excel').onclick = () => exportRecords('xlsx', {key:row.key}, 'Ficha individual', profileStatus);
  byId('profile-print').onclick = byId('profile-pdf').onclick = () => exportRecords('pdf', {key:row.key}, 'Ficha individual', profileStatus);
- if (!profile.open) profile.showModal();
+ if (!profile.open) {
+  alignProfileWidth();
+  profile.showModal();
+  byId('profile-content').scrollTop = 0;
+ }
  showPhotos(row);
  byId('record-dates').textContent = [
   row.created_at && 'Ficha cadastrada em ' + savedDate(row.created_at),
@@ -694,13 +704,20 @@ async function render(page = 1) {
      else excelKeys.delete(row.key);
      updateExcelSelection();
     };
-    tr.insertCell().append(box);
+    const choice = tr.insertCell();
+    choice.className = 'record-choice-cell';
+    choice.append(box);
    }
    const button = document.createElement('button');
+   button.type = 'button';
+   button.className = 'record-name-button';
    button.textContent = row.nome;
    button.onclick = () => openRecord(row.key, false);
    tr.insertCell().append(button);
-   for (const field of ['matricula','vulgo','vinculo','local']) tr.insertCell().textContent = row[field] || '—';
+   const registration = tr.insertCell();
+   registration.className = 'record-id-cell';
+   registration.textContent = row.matricula || '—';
+   for (const field of ['vulgo','vinculo','local']) tr.insertCell().textContent = row[field] || '—';
   }
   if (!result.items.length) {
    const cell = rows.insertRow().insertCell();

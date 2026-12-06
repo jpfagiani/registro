@@ -1,8 +1,5 @@
 """Configure access from a Debian IPv4 network."""
-<<<<<<< HEAD
 import argparse
-=======
->>>>>>> feaddcdc71bf8e9629053d253bb6e344b9c38c5b
 import ipaddress as ip
 import json
 import os
@@ -27,7 +24,6 @@ def ask(label, default=""):
     return input(f"{label}{hint}: ").strip() or default
 
 
-<<<<<<< HEAD
 def active_devices():
     return [item for item in json.loads(run("ip", "-j", "-4", "addr", "show"))
             if "LOOPBACK" not in item["flags"] and "UP" in item["flags"]]
@@ -59,11 +55,6 @@ def use_current_ip(address, port):
 
 def details(port_default=8091):
     devices = active_devices()
-=======
-def details():
-    devices = [item for item in json.loads(run("ip", "-j", "-4", "addr", "show"))
-               if "LOOPBACK" not in item["flags"] and "UP" in item["flags"]]
->>>>>>> feaddcdc71bf8e9629053d253bb6e344b9c38c5b
     if not devices:
         raise ValueError("Nenhuma interface de rede ativa foi encontrada.")
     for index, item in enumerate(devices, 1):
@@ -83,7 +74,6 @@ def details():
             print("Digite o número da placa. O IP será solicitado na próxima etapa.")
     print(f"Placa selecionada: {device['ifname']}")
     current = [addr for addr in device.get("addr_info", []) if addr["scope"] == "global"]
-<<<<<<< HEAD
     configured = current_addresses(device)
     if configured:
         while True:
@@ -97,8 +87,6 @@ def details():
             if mode == "2":
                 break
             print("Digite 1 ou 2.")
-=======
->>>>>>> feaddcdc71bf8e9629053d253bb6e344b9c38c5b
     address = ip.IPv4Address(ask("IP do servidor", current[0]["local"] if current else ""))
     original = next((addr for addr in current if addr["local"] == str(address)), None)
     prefix = ask("Máscara (ex.: 255.255.255.0 ou 24)", str(original["prefixlen"]) if original else "24")
@@ -118,18 +106,8 @@ def details():
                     (interface.network.network_address, interface.network.broadcast_address))):
             raise ValueError("Use o IP do roteador na mesma rede, diferente do IP do servidor.")
     dns = [str(ip.IPv4Address(value)) for value in re.split(r"[ ,]+", ask("DNS IPv4 (separe por espaço; Enter mantém o atual)")) if value]
-<<<<<<< HEAD
     port = int(ask("Porta HTTPS", str(port_default)))
     validate_port(interface, port)
-=======
-    port = int(ask("Porta HTTPS", "8091"))
-    if not 1024 <= port <= 65535 or port in (8080, 8189, 8443):
-        raise ValueError("Use uma porta de 1024 a 65535 diferente de 8080, 8189 e 8443.")
-    existing = SITE.read_text() if SITE.exists() else ""
-    same_site = f"    listen {address}:{port} ssl;" in existing and LINK.is_symlink() and LINK.resolve() == SITE
-    if run("ss", "-H", "-ltn", "sport", "=", f":{port}") and not same_site:
-        raise ValueError(f"A porta {port} já está em uso. Escolha outra.")
->>>>>>> feaddcdc71bf8e9629053d253bb6e344b9c38c5b
     if not original or original["prefixlen"] != interface.network.prefixlen or dns or gateway != current_gateway:
         configure_network(device["ifname"], interface, gateway, dns)
     return interface, port
@@ -265,7 +243,6 @@ def certificates(address):
 
 def publish(interface, port):
     address = interface.ip
-<<<<<<< HEAD
     previous = SITE.read_bytes() if SITE.exists() else None
     if LINK.exists() or LINK.is_symlink():
         if not LINK.is_symlink() or LINK.resolve() != SITE:
@@ -273,20 +250,11 @@ def publish(interface, port):
         if previous is None:
             LINK.unlink()
     added = not LINK.is_symlink()
-=======
->>>>>>> feaddcdc71bf8e9629053d253bb6e344b9c38c5b
     ca, cert, key = certificates(address)
     template = Path(__file__).with_name("painel-registros.nginx.conf").read_text()
     config = (template.replace("@IP@", str(address)).replace("@PORT@", str(port))
               .replace("@NETWORK@", str(interface.network)).replace("@CERT@", str(cert))
               .replace("@KEY@", str(key)))
-<<<<<<< HEAD
-=======
-    previous = SITE.read_bytes() if SITE.exists() else None
-    if (LINK.exists() or LINK.is_symlink()) and (not LINK.is_symlink() or LINK.resolve() != SITE):
-        raise ValueError("O site habilitado do painel não aponta para a configuração esperada.")
-    added = not LINK.is_symlink()
->>>>>>> feaddcdc71bf8e9629053d253bb6e344b9c38c5b
     url = f"https://{address}:{port}"
     running = subprocess.run(["systemctl", "is-active", "--quiet", "nginx"]).returncode == 0
     try:
@@ -311,7 +279,6 @@ def publish(interface, port):
 
 
 if __name__ == "__main__":
-<<<<<<< HEAD
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--usar-ip-atual", type=ip.IPv4Address,
                         help="Publica o HTTPS em um IPv4 já ativo, sem alterar a rede.")
@@ -322,9 +289,4 @@ if __name__ == "__main__":
                     if options.usar_ip_atual else details(options.porta))
         publish(*settings)
     except (ValueError, OSError, subprocess.CalledProcessError, EOFError) as error:
-=======
-    try:
-        publish(*details())
-    except (ValueError, OSError, subprocess.CalledProcessError) as error:
->>>>>>> feaddcdc71bf8e9629053d253bb6e344b9c38c5b
         raise SystemExit(f"Configuração de acesso interrompida: {error}") from error
