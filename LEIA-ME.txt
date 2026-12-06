@@ -98,3 +98,22 @@ Compare as contagens e abra fichas e fotos na instância de homologação. Para 
     sudo systemctl status painel-registros-backup.timer --no-pager
 
 Monitore a saúde do serviço e a idade da última cópia. A instituição deve definir as pessoas autorizadas, os prazos de guarda das fichas e backups e o processo de correção ou remoção.
+<<<<<<< HEAD
+
+## Reaproveitar a rede da VM ou retomar a etapa HTTPS
+
+Se o Debian já tem um IPv4 válido, selecione a opção 1 na etapa de rede. Ela usa
+o endereço e a máscara atuais, sem modificar IP, gateway ou DNS. Reserve esse
+IP no DHCP se precisar manter o endereço e o certificado estáveis.
+
+Se o serviço interno iniciou mas a etapa HTTPS falhou ou foi interrompida,
+execute na pasta extraída, sem reinstalar e sem alterar a rede:
+
+    sudo python3 rede.py --usar-ip-atual 10.14.29.5 --porta 8091
+
+Troque o IP pelo IPv4 existente no Debian. O script cria ou recupera a
+configuração do Nginx, valida o certificado e testa /healthz por HTTPS na VM.
+Depois teste a porta a partir do computador cliente. O teste local não valida
+as regras de firewall nem o acesso de outros computadores.
+=======
+>>>>>>> feaddcdc71bf8e9629053d253bb6e344b9c38c5b
