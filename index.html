@@ -140,6 +140,20 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 #error,#photo-error,.login-error{color:var(--danger)}
 .report p{color:var(--ink)}
 @media print{body.printing-report{color:#211c15}.report article{border-top-color:#b5aa96}}
+.photo-group{margin-top:14px;padding:12px 14px;background:var(--white);border:1px solid var(--line);border-radius:14px}
+.photo-category-header{margin:0 0 10px;flex-wrap:wrap}
+.photo-grid{grid-template-columns:repeat(auto-fill,minmax(min(225px,100%),1fr));align-items:stretch}
+.photo-card{display:flex;flex-direction:column;overflow-wrap:anywhere}
+.photo-card img{height:156px;object-fit:contain;background:#211c15}
+.photo-card figcaption{flex:1;display:grid;gap:5px}
+.photo-card small{margin:0}
+.photo-card button{justify-self:start}
+.dated-notes{list-style:none;padding:0;display:grid;gap:8px}
+.dated-notes li{padding:12px 14px;background:var(--paper);border-radius:12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.dated-notes small{display:block;margin-bottom:6px}
+#main-photo-date{font-size:11px;text-align:center}
+#record-dates{margin-bottom:0}
+#note-error,#classify-error{color:var(--danger)}
 </style>
 </head>
 <body>
@@ -219,9 +233,16 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
  <div class="photo-slot">
   <img id="profile-photo" class="profile-photo" alt="Foto principal da ficha" hidden>
   <span id="photo-placeholder" class="photo-placeholder">Sem foto</span>
+  <small id="main-photo-date" class="muted"></small>
   <button id="main-photo-button" type="button">Adicionar foto</button>
  </div><div><div class="muted">Ficha individual</div><h2 id="profile-name"></h2></div></div>
+<p id="record-dates" class="muted"></p>
 <dl id="profile-fields" class="fields"></dl>
+<section class="photo-area" aria-labelledby="notes-title">
+ <div class="photo-category-header"><h3 id="notes-title">Histórico de informações</h3><button id="note-add" type="button">Adicionar informação</button></div>
+ <p id="notes-status" class="muted" role="status"></p>
+ <ul id="notes-list" class="dated-notes"></ul>
+</section>
 <div class="actions"><button class="primary" id="profile-incidents">Ver faltas disciplinares</button><button id="profile-edit">Editar ficha</button><button id="profile-excel">Exportar Excel</button><button id="profile-print">Imprimir</button><button id="profile-pdf">Salvar em PDF</button><form method="dialog"><button id="profile-back">Voltar à tabela</button></form></div>
 
 <p id="profile-status" class="muted" role="status" hidden></p>
@@ -274,6 +295,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
     <option value="principal">Foto principal</option><option value="trajetoria">Trajetória na unidade</option>
     <option value="tatuagem">Tatuagem</option><option value="diversas">Fotos diversas</option>
    </select></label>
+   <label>Data da observação<input name="observed_on" type="date" required></label>
+   <label id="tattoo-phase" hidden>Origem da tatuagem<select name="tattoo_phase"><option value="">Selecione</option><option value="inclusao">Na inclusão</option><option value="unidade">Feita na unidade</option></select></label>
    <label class="wide">Descrição<textarea name="description" maxlength="1000" rows="3"></textarea></label>
    <label class="wide" id="tattoo-location" hidden>Localização no corpo<input name="location" maxlength="300" placeholder="Ex.: antebraço esquerdo"></label>
    <label class="wide">Selecionar foto<input id="photo-file" type="file" accept="image/jpeg,image/png,image/webp"></label>
@@ -286,6 +309,24 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 </dialog>
 <script defer src="/assets/xlsx.js"></script>
 <script defer src="/assets/painel.js"></script>
+<dialog id="note-dialog" aria-labelledby="note-title">
+ <h2 id="note-title">Adicionar informação</h2>
+ <form id="note-form">
+  <div class="fields"><label>Data da informação<input name="observed_on" type="date" required></label>
+  <label class="wide">Informação<textarea name="body" rows="5" maxlength="30000" required></textarea></label></div>
+  <p id="note-error" role="alert"></p>
+  <div class="actions"><button class="primary">Salvar informação</button><button id="note-cancel" type="button">Cancelar</button></div>
+ </form>
+</dialog>
+<dialog id="classify-dialog" aria-labelledby="classify-title">
+ <h2 id="classify-title">Classificar tatuagem</h2>
+ <form id="classify-form">
+  <div class="fields"><label>Origem<select name="phase" required><option value="">Selecione</option><option value="inclusao">Na inclusão</option><option value="unidade">Feita na unidade</option></select></label>
+  <label>Data da observação, se conhecida<input name="observed_on" type="date"></label></div>
+  <p id="classify-error" role="alert"></p>
+  <div class="actions"><button class="primary">Salvar classificação</button><button id="classify-cancel" type="button">Cancelar</button></div>
+ </form>
+</dialog>
 </body>
 </html>
 

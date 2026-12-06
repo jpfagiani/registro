@@ -1,3 +1,5 @@
+from datetime import date
+
 import getpass
 import hashlib
 import hmac
@@ -77,6 +79,14 @@ def initialize():
                 record_key TEXT PRIMARY KEY, payload TEXT NOT NULL,
                 version INTEGER NOT NULL DEFAULT 1
             );
+            CREATE TABLE IF NOT EXISTS record_notes (
+                id INTEGER PRIMARY KEY,
+                record_key TEXT NOT NULL REFERENCES records(record_key) ON DELETE CASCADE,
+                observed_on TEXT NOT NULL,
+                body TEXT NOT NULL,
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX IF NOT EXISTS notes_by_record ON record_notes(record_key, observed_on, id);
             CREATE TABLE IF NOT EXISTS photos (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 record_key TEXT NOT NULL REFERENCES records(record_key) ON DELETE CASCADE,
@@ -88,6 +98,13 @@ def initialize():
             CREATE INDEX IF NOT EXISTS photos_by_record ON photos(record_key, category, id);
             CREATE UNIQUE INDEX IF NOT EXISTS one_main_photo ON photos(record_key) WHERE category = 'principal';
         """)
+        db.execute("BEGIN IMMEDIATE")
+        for table, fields in (("photos", ("observed_on", "tattoo_phase")),
+                              ("records", ("created_at", "updated_at"))):
+            present = {column["name"] for column in db.execute(f"PRAGMA table_info({table})")}
+            for column in fields:
+                if column not in present:
+                    db.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
 
 
 def username_key(value):
@@ -391,10 +408,11 @@ def record_filters():
 def get_record():
     key = request.args.get("key", "")
     with database() as db:
-        row = db.execute("SELECT payload, version FROM records WHERE record_key = ?", (key,)).fetchone()
+        row = db.execute("SELECT payload, version, created_at, updated_at FROM records WHERE record_key = ?", (key,)).fetchone()
     if row is None:
         abort(404, "Ficha não encontrada.")
-    return jsonify(dict(json.loads(row["payload"]), version=row["version"], key=key))
+    return jsonify(dict(json.loads(row["payload"]), version=row["version"], key=key,
+                        created_at=row["created_at"], updated_at=row["updated_at"]))
 
 
 @app.post("/api/exports")
@@ -434,20 +452,21 @@ def save_record():
     try:
         with database() as db:
             if version is None:
-                db.execute("INSERT INTO records(record_key, payload) VALUES (?, ?)", (key, payload))
+                db.execute("INSERT INTO records(record_key, payload, created_at, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", (key, payload))
                 next_version = 1
             else:
                 result = db.execute(
-                    "UPDATE records SET payload = ?, version = version + 1 WHERE record_key = ? AND version = ?",
+                    "UPDATE records SET payload = ?, version = version + 1, updated_at = CURRENT_TIMESTAMP WHERE record_key = ? AND version = ?",
                     (payload, key, version),
                 )
                 if not result.rowcount:
                     abort(409, "A ficha mudou. Reabra a lista antes de editar novamente.")
                 next_version = version + 1
             audit(db, "record.updated" if version is not None else "record.created", key)
+            timestamps = db.execute("SELECT created_at, updated_at FROM records WHERE record_key = ?", (key,)).fetchone()
     except sqlite3.IntegrityError:
         abort(409, "Já existe um registro com essa matrícula.")
-    return jsonify(dict(row, version=next_version, key=key))
+    return jsonify(dict(row, key=key, version=next_version, **dict(timestamps)))
 
 
 def import_rows(db, items):
@@ -485,7 +504,7 @@ def import_records():
         if problems:
             return jsonify(error="A importação mudou. Revise a planilha novamente.", problems=problems), 409
         db.executemany(
-            "INSERT INTO records(record_key, payload) VALUES (?, ?)",
+            "INSERT INTO records(record_key, payload, created_at, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
             [(key, json.dumps(row, ensure_ascii=False)) for _, key, row in rows],
         )
         audit(db, "record.imported", str(len(rows)))
@@ -517,7 +536,7 @@ def photos():
         key = record_key(request.args.get("matricula", "").strip())
         with database() as db:
             result = db.execute(
-                "SELECT id, category, location, description, created_at, image IS NOT NULL AS has_image FROM photos "
+                "SELECT id, category, location, description, created_at, observed_on, tattoo_phase, image IS NOT NULL AS has_image FROM photos "
                 "WHERE record_key = ? ORDER BY id DESC",
                 (key,),
             ).fetchall()
@@ -531,6 +550,13 @@ def photos():
         abort(400, "Categoria, localização ou descrição inválida.")
     if category == "tatuagem" and (not location or not description):
         abort(400, "Informe a localização no corpo e a descrição da tatuagem.")
+    observed_on = request.form.get("observed_on")
+    observed_on = event_date(observed_on) if observed_on else None
+    phase = request.form.get("tattoo_phase")
+    if category == "tatuagem" and (phase not in ("inclusao", "unidade") or not observed_on):
+        abort(400, "Informe a origem e a data da observação da tatuagem.")
+    if category != "tatuagem":
+        phase = None
     upload = request.files.get("photo")
     image = None if category == "tatuagem" and not upload else normalize_photo(upload)
     with database() as db:
@@ -540,10 +566,64 @@ def photos():
         if category == "principal":
             db.execute("DELETE FROM photos WHERE record_key = ? AND category = 'principal'", (key,))
         db.execute(
-            "INSERT INTO photos(record_key, category, location, description, image) VALUES (?, ?, ?, ?, ?)",
-            (key, category, location, description, image),
+            "INSERT INTO photos(record_key, category, location, description, image, observed_on, tattoo_phase) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (key, category, location, description, image, observed_on, phase),
         )
         audit(db, "photo.added", key + ":" + category)
+    return jsonify(ok=True), 201
+
+
+def event_date(value):
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        abort(400, "Informe uma data válida.")
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError:
+        abort(400, "Informe uma data válida.")
+
+
+@app.post("/api/tattoo-classification")
+def classify_tattoo():
+    administrator()
+    obj = json_object()
+    phase, photo_id = obj.get("phase"), obj.get("id")
+    if phase not in ("inclusao", "unidade") or type(photo_id) is not int or not 1 <= photo_id < 2**63:
+        abort(400, "Informe uma classificação válida.")
+    observed_on = event_date(obj["observed_on"]) if obj.get("observed_on") else None
+    with database() as db:
+        result = db.execute(
+            "UPDATE photos SET tattoo_phase = ?, observed_on = ? "
+            "WHERE id = ? AND category = 'tatuagem' AND tattoo_phase IS NULL",
+            (phase, observed_on, photo_id),
+        )
+        if not result.rowcount:
+            abort(409, "Esta tatuagem já foi classificada ou não está disponível.")
+        audit(db, "photo.classified", str(photo_id))
+    return jsonify(ok=True)
+
+
+@app.route("/api/record-notes", methods=["GET", "POST"])
+def record_notes():
+    if request.method == "GET":
+        with database() as db:
+            rows = db.execute(
+                "SELECT body, observed_on, created_at FROM record_notes WHERE record_key = ? "
+                "ORDER BY observed_on DESC, id DESC", (request.args.get("key", ""),),
+            ).fetchall()
+        return jsonify([dict(row) for row in rows])
+    administrator()
+    obj = json_object()
+    key, body = obj.get("key"), obj.get("body")
+    observed_on = event_date(obj.get("observed_on"))
+    if not isinstance(key, str) or not isinstance(body, str) or not body.strip() or len(body) > 30000:
+        abort(400, "Informe o texto da anotação (até 30.000 caracteres).")
+    with database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        if not db.execute("SELECT 1 FROM records WHERE record_key = ?", (key,)).fetchone():
+            abort(404, "Ficha não encontrada.")
+        db.execute("INSERT INTO record_notes(record_key, observed_on, body) VALUES (?, ?, ?)",
+                   (key, observed_on, body.strip()))
+        audit(db, "record.note_added", key)
     return jsonify(ok=True), 201
 
 

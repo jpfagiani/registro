@@ -81,6 +81,26 @@ class Smoke(unittest.TestCase):
             photos = reader.get("/api/photos?matricula=AB-001").json
             self.assertEqual(reader.get("/api/photos/" + str(photos[0]["id"])).mimetype, "image/jpeg")
             self.assertEqual(len(post(admin, "exports", format="csv", local="A").json["rows"]), 53)
+            self.assertIsNotNone(reader.get("/api/record?key=ab-001").json["created_at"])
+            self.assertIsNone(reader.get("/api/record?key=legacy").json["created_at"])
+            tattoo = {"matricula": "AB-001", "category": "tatuagem", "location": "Braço",
+                      "description": "Registro de teste", "observed_on": "2026-12-05"}
+            self.assertEqual(admin.post("/api/photos", headers=headers, data=tattoo, content_type="multipart/form-data").status_code, 400)
+            self.assertEqual(admin.post("/api/photos", headers=headers, data=dict(
+                tattoo, tattoo_phase="inclusao"), content_type="multipart/form-data").status_code, 201)
+            with painel.database() as db:
+                photo_id = db.execute("INSERT INTO photos(record_key, category, location, description) "
+                                      "VALUES ('ab-001', 'tatuagem', 'Perna', 'Legado')").lastrowid
+            self.assertEqual(post(admin, "tattoo-classification", id=photo_id, phase="unidade").status_code, 200)
+            self.assertEqual(post(admin, "tattoo-classification", id=photo_id, phase="inclusao").status_code, 409)
+            items = reader.get("/api/photos?matricula=AB-001").json
+            self.assertEqual([(item["tattoo_phase"], item["observed_on"]) for item in items if item["category"] == "tatuagem"],
+                             [("unidade", None), ("inclusao", "2026-12-05")])
+            note = dict(key="ab-001", body="Informação de teste", observed_on="2026-12-05")
+            self.assertEqual(post(reader, "record-notes", **note).status_code, 403)
+            self.assertEqual(post(admin, "record-notes", **dict(note, observed_on="2026-02-30")).status_code, 400)
+            self.assertEqual(post(admin, "record-notes", **note).status_code, 201)
+            self.assertEqual(reader.get("/api/record-notes?key=ab-001").json[0]["observed_on"], "2026-12-05")
 
             self.assertEqual(post(admin, "users/manage", username="leitor", action="disable").status_code, 200)
             self.assertEqual(reader.get("/api/me").status_code, 401)
@@ -94,7 +114,7 @@ class Smoke(unittest.TestCase):
             copy_database(painel.DB, target)
             with sqlite3.connect(target) as restored:
                 self.assertEqual(restored.execute("SELECT count(*) FROM records").fetchone()[0], 53)
-                self.assertEqual(restored.execute("SELECT count(*) FROM photos").fetchone()[0], 1)
+                self.assertEqual(restored.execute("SELECT count(*) FROM photos").fetchone()[0], 3)
                 self.assertEqual(restored.execute("SELECT count(*) FROM audit WHERE action = 'export.csv'").fetchone()[0], 1)
             restored.close()
 

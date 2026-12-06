@@ -48,6 +48,12 @@ O SQLite guarda ações administrativas, alterações de fichas, inclusão de fo
 
     sudo sqlite3 -readonly /var/lib/painel-registros/painel.sqlite3 'SELECT created_at, actor, action, target FROM audit ORDER BY id DESC LIMIT 30;'
 
+## Fichas, fotos e datas
+
+Use Tatuagens na inclusão para observações feitas na entrada e Tatuagens feitas na unidade para ocorrências posteriores. Informe a data da observação e a região do corpo. O painel guarda automaticamente a data e a hora em que o item foi registrado. Tatuagens anteriores à atualização aparecem em origem não informada e podem ser classificadas sem inventar uma data de observação.
+
+Use Histórico de informações para acrescentar anotações datadas sem substituir as anteriores. A ficha mostra as datas de criação e atualização que estiverem disponíveis. Os históricos novos ficam na ficha e no backup SQLite. As exportações tabulares continuam usando os campos da ficha.
+
 ## Backup e recuperação
 
 O timer cria uma cópia verificada por dia em /var/lib/painel-registros-backups. Após concluir um novo backup, elimina as cópias diárias com mais de 14 dias completos. Configure também uma cópia cifrada em armazenamento institucional fora do servidor. Verifique a primeira execução antes do aceite:

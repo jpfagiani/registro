@@ -190,7 +190,22 @@ const photoHeading = byId('profile-photo');
 const photoStatus = byId('photos-status');
 const photoGallery = byId('photo-galleries');
 const canEditPhotos = () => account?.role === 'admin';
-const photoLabels = {trajetoria:'Trajetória na unidade', tatuagem:'Tatuagens', diversas:'Fotos diversas'};
+const photoGroups = [
+ ['trajetoria', '', 'Trajetória na unidade'],
+ ['tatuagem', 'inclusao', 'Tatuagens na inclusão'],
+ ['tatuagem', 'unidade', 'Tatuagens feitas na unidade'],
+ ['tatuagem', '', 'Tatuagens com origem não informada'],
+ ['diversas', '', 'Fotos diversas']
+];
+const localDate = () => new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
+const observedDate = value => value.split('-').reverse().join('/');
+const savedDate = value => new Intl.DateTimeFormat('pt-BR',{
+ dateStyle:'short', timeStyle:'short', timeZone:'America/Sao_Paulo'
+}).format(new Date(value.replace(' ','T') + 'Z'));
+function datedLabel(item) {
+ return (item.observed_on ? 'Observado em ' + observedDate(item.observed_on) + ' · ' : '')
+  + 'Registrado em ' + savedDate(item.created_at);
+}
 let photoRow = null;
 let photoSequence = 0;
 function clearPhotos() {
@@ -198,6 +213,9 @@ function clearPhotos() {
  photoRow = null;
  photoHeading.hidden = true;
  photoHeading.removeAttribute('src');
+ byId('main-photo-date').textContent = '';
+ byId('notes-list').replaceChildren();
+ byId('notes-status').textContent = '';
  byId('photo-placeholder').hidden = false;
  byId('main-photo-button').textContent = 'Adicionar foto';
  photoGallery.replaceChildren();
@@ -208,14 +226,17 @@ function renderPhotoCards(items) {
  const main = items.find(item => item.category === 'principal');
  if (main) {
   photoHeading.src = photoUrl(main);
+  byId('main-photo-date').textContent = main.observed_on ? observedDate(main.observed_on) : savedDate(main.created_at);
+  byId('main-photo-date').title = datedLabel(main);
   photoHeading.hidden = false;
   byId('photo-placeholder').hidden = true;
   byId('main-photo-button').textContent = 'Trocar foto';
  }
- for (const [category, label] of Object.entries(photoLabels)) {
+ for (const [category, phase, label] of photoGroups) {
+  const matching = items.filter(item => item.category === category && (category !== 'tatuagem' || (item.tattoo_phase || '') === phase));
+  if (category === 'tatuagem' && !phase && !matching.length) continue;
   const heading = document.createElement('h4');
   heading.textContent = label;
-  const matching = items.filter(item => item.category === category);
   const grid = document.createElement('div');
   grid.className = 'photo-grid';
   if (!matching.length) {
@@ -241,8 +262,15 @@ function renderPhotoCards(items) {
    const caption = document.createElement('figcaption');
    const date = document.createElement('small');
    caption.textContent = [item.location, item.description].filter(Boolean).join(' · ') || label;
-   date.textContent = new Intl.DateTimeFormat('pt-BR',{dateStyle:'short'}).format(new Date(item.created_at.replace(' ','T') + 'Z'));
+   date.textContent = datedLabel(item);
    caption.append(date);
+   if (category === 'tatuagem' && !phase && canEditPhotos()) {
+    const classify = document.createElement('button');
+    classify.type = 'button';
+    classify.textContent = 'Classificar';
+    classify.onclick = () => openClassification(item);
+    caption.append(classify);
+   }
    card.append(caption);
    grid.append(card);
   }
@@ -250,16 +278,19 @@ function renderPhotoCards(items) {
   const sectionHeader = document.createElement('div');
   sectionHeader.className = 'photo-category-header';
   sectionHeader.append(heading);
-  if (canEditPhotos()) {
+  if (canEditPhotos() && (category !== 'tatuagem' || phase)) {
    const button = document.createElement('button');
    button.type = 'button';
    button.className = 'photo-category-button';
    button.textContent = category === 'tatuagem' ? 'Adicionar tatuagem' : 'Adicionar foto';
    button.setAttribute('aria-label', button.textContent + ' · ' + label);
-   button.onclick = () => openPhotoEditor(category);
+   button.onclick = () => openPhotoEditor(category, phase);
    sectionHeader.append(button);
   }
-  photoGallery.append(sectionHeader, grid);
+  const group = document.createElement('section');
+  group.className = 'photo-group';
+  group.append(sectionHeader, grid);
+  photoGallery.append(group);
  }
 }
 async function showPhotos(row, message) {
@@ -280,6 +311,8 @@ async function showPhotos(row, message) {
 function configurePhotoForm() {
  const tattoo = photoCategory.value === 'tatuagem';
  byId('tattoo-location').hidden = !tattoo;
+ byId('tattoo-phase').hidden = !tattoo;
+ photoForm.elements.namedItem('tattoo_phase').required = tattoo;
  photoForm.elements.namedItem('location').required = tattoo;
  photoForm.elements.namedItem('description').required = tattoo;
  byId('photo-hint').textContent = tattoo
@@ -290,10 +323,12 @@ photoCategory.onchange = configurePhotoForm;
 photoFile.onchange = () => { if (photoFile.files.length) photoCamera.value = ''; };
 photoCamera.onchange = () => { if (photoCamera.files.length) photoFile.value = ''; };
 
-function openPhotoEditor(category) {
+function openPhotoEditor(category, phase = '') {
  if (!photoRow || !canEditPhotos()) return;
  photoForm.reset();
  photoCategory.value = category;
+ photoForm.elements.namedItem('tattoo_phase').value = phase;
+ photoForm.elements.namedItem('observed_on').value = localDate();
  byId('photo-error').textContent = '';
  configurePhotoForm();
  photoDialog.showModal();
@@ -324,7 +359,7 @@ photoForm.onsubmit = async event => {
  try {
   await api('photos', data);
   photoDialog.close();
-  if (photoRow === row && profile.open) showPhotos(row, 'Item salvo na ficha.');
+  if (photoRow === row && profile.open) { showPhotos(row, 'Item salvo na ficha.'); showNotes(row); }
  } catch (failure) {
   error.textContent = failure.message;
  } finally {
@@ -390,6 +425,11 @@ function openProfile(row, fromLookup = false) {
  byId('profile-print').onclick = byId('profile-pdf').onclick = () => exportRecords('pdf', {key:row.key}, 'Ficha individual', profileStatus);
  if (!profile.open) profile.showModal();
  showPhotos(row);
+ byId('record-dates').textContent = [
+  row.created_at && 'Ficha cadastrada em ' + savedDate(row.created_at),
+  row.updated_at && row.updated_at !== row.created_at && 'Atualizada em ' + savedDate(row.updated_at)
+ ].filter(Boolean).join(' · ');
+ showNotes(row);
 }
 const lookup = byId('lookup');
 const feedback = byId('lookup-feedback');
@@ -763,3 +803,73 @@ setLoginView(false);
 api('me').then(enterPanel).catch(error => {
  if (error.status !== 401) loginError.textContent = 'Não foi possível conectar ao servidor. Atualize a página.';
 });
+
+const noteForm = byId('note-form');
+const noteDialog = byId('note-dialog');
+const classifyForm = byId('classify-form');
+const classifyDialog = byId('classify-dialog');
+let classification = null;
+let notesSequence = 0;
+async function showNotes(row) {
+ const sequence = ++notesSequence;
+ const list = byId('notes-list');
+ const status = byId('notes-status');
+ list.replaceChildren();
+ status.textContent = 'Carregando informações…';
+ byId('note-add').hidden = !canEditPhotos();
+ try {
+  const notes = await api('record-notes?' + new URLSearchParams({key:row.key}));
+  if (!profile.open || photoRow?.key !== row.key || sequence !== notesSequence) return;
+  status.textContent = notes.length ? '' : 'Nenhuma informação datada cadastrada.';
+  for (const note of notes) {
+   const item = document.createElement('li');
+   const date = document.createElement('small');
+   date.textContent = 'Data da informação: ' + observedDate(note.observed_on) + ' · Registrada em ' + savedDate(note.created_at);
+   item.append(date, note.body);
+   list.append(item);
+  }
+ } catch (error) {
+  if (photoRow?.key === row.key && sequence === notesSequence) status.textContent = error.message;
+ }
+}
+byId('note-add').onclick = () => {
+ if (!photoRow || !canEditPhotos()) return;
+ noteForm.reset();
+ noteForm.elements.namedItem('observed_on').value = localDate();
+ byId('note-error').textContent = '';
+ noteDialog.showModal();
+};
+byId('note-cancel').onclick = () => noteDialog.close();
+function openClassification(item) {
+ classification = item;
+ classifyForm.reset();
+ byId('classify-error').textContent = '';
+ classifyDialog.showModal();
+}
+byId('classify-cancel').onclick = () => classifyDialog.close();
+noteForm.onsubmit = async event => {
+ event.preventDefault();
+ const row = photoRow;
+ if (!row) return;
+ const submit = noteForm.querySelector('button.primary');
+ submit.disabled = true;
+ try {
+  await api('record-notes', {...Object.fromEntries(new FormData(noteForm)), key:row.key});
+  noteDialog.close();
+  if (photoRow?.key === row.key) showNotes(row);
+ } catch (error) { byId('note-error').textContent = error.message; }
+ finally { submit.disabled = false; }
+};
+classifyForm.onsubmit = async event => {
+ event.preventDefault();
+ const row = photoRow;
+ if (!row || !classification) return;
+ const submit = classifyForm.querySelector('button.primary');
+ submit.disabled = true;
+ try {
+  await api('tattoo-classification', {...Object.fromEntries(new FormData(classifyForm)), id:classification.id});
+  classifyDialog.close();
+  if (photoRow?.key === row.key) { showPhotos(row, 'Tatuagem classificada.'); showNotes(row); }
+ } catch (error) { byId('classify-error').textContent = error.message; }
+ finally { submit.disabled = false; }
+};
