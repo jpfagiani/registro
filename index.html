@@ -198,6 +198,19 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 #profile #record-dates{margin:12px 0}
 @media(min-width:1024px){#profile-fields{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,1fr)}}
 @media(max-width:600px){#profile{height:calc(100dvh - 12px);border-radius:18px;clip-path:inset(0 round 18px)}.profile-content{margin:8px 5px 0}#profile-fields{grid-template-columns:minmax(0,1fr)}#profile .profile-actions{max-height:30dvh;overflow:auto}}
+
+/* Alinhamento uniforme das seções da ficha */
+#profile .profile-notes,#profile .photo-group{width:100%;min-width:0;min-height:84px;margin:12px 0 0;padding:12px 14px;border:1px solid var(--line);border-radius:14px}
+#profile .photo-category-header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;margin:0;min-height:36px}
+#profile .photo-category-header :is(h3,h4){grid-column:1;margin:0;text-align:left;overflow-wrap:anywhere}
+#profile .photo-category-header .photo-category-button{grid-column:2;justify-self:end;inline-size:11rem;min-block-size:36px;padding:6px 10px;display:grid;place-items:center;text-align:center;line-height:1.25;white-space:normal}
+#profile .photo-grid,#profile .dated-notes{margin:8px 0 0}
+#profile .photo-area>h3{text-align:left}
+#profile #notes-status:empty,#profile #photos-status:empty,#profile .dated-notes:empty{display:none}
+@media(max-width:480px){
+ #profile .photo-category-header{grid-template-columns:minmax(0,1fr)}
+ #profile .photo-category-header .photo-category-button{grid-column:1;max-inline-size:100%}
+}
 </style>
 </head>
 <body>
@@ -283,20 +296,20 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
  </div><div><div class="muted">Ficha individual</div><h2 id="profile-name"></h2></div></div>
 <p id="record-dates" class="muted"></p>
 <dl id="profile-fields" class="fields"></dl>
-<section class="photo-area" aria-labelledby="notes-title">
- <div class="photo-category-header"><h3 id="notes-title">Histórico de informações</h3><button id="note-add" type="button">Adicionar informação</button></div>
+<section class="photo-group profile-notes" aria-labelledby="notes-title">
+ <div class="photo-category-header"><h3 id="notes-title">Histórico de informações</h3><button id="note-add" class="photo-category-button" type="button">Adicionar informação</button></div>
  <p id="notes-status" class="muted" role="status"></p>
  <ul id="notes-list" class="dated-notes"></ul>
 </section>
 
 <section class="photo-area" aria-labelledby="photos-title">
- <h3 id="photos-title">Fotos e tatuagens</h3>
+ <h3 id="photos-title">Imagens</h3>
  <p id="photos-status" class="muted" role="status"></p>
  <div id="photo-galleries"></div>
 </section>
 <p id="profile-status" class="muted" role="status" hidden></p>
 </div>
-<div class="actions profile-actions"><button class="primary" id="profile-incidents">Ver faltas disciplinares</button><button id="profile-edit">Editar ficha</button><button id="profile-excel">Exportar Excel</button><button id="profile-print">Imprimir</button><button id="profile-pdf">Salvar em PDF</button><form method="dialog"><button id="profile-back">Voltar à tabela</button></form></div>
+<div class="actions profile-actions"><button class="primary" id="profile-incidents">Ver faltas disciplinares</button><button id="profile-edit">Editar ficha</button><button id="profile-excel">Exportar Excel</button><button id="profile-print">Imprimir</button><button id="profile-pdf">Salvar em PDF</button><form method="dialog"><button id="profile-back">Voltar</button></form></div>
 </dialog>
 <dialog id="details" aria-labelledby="details-title"><h2 id="details-title">Faltas disciplinares</h2><p id="detail-name"></p><div id="detail-text"></div><form method="dialog"><button id="detail-back">Voltar</button></form></dialog>
 <dialog id="import-dialog" aria-labelledby="import-title">
@@ -338,11 +351,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
  <form id="photo-form">
   <div class="fields">
    <label class="wide">Categoria<select name="category" id="photo-category">
-    <option value="principal">Foto principal</option><option value="trajetoria">Trajetória na unidade</option>
-    <option value="tatuagem">Tatuagem</option><option value="diversas">Fotos diversas</option>
+    <option value="principal">Foto principal</option>
+    <option value="tatuagem">Tatuagens</option><option value="diversas">Fotos diversas</option><option value="trajetoria">Bilhetes</option>
    </select></label>
    <label>Data da observação<input name="observed_on" type="date" required></label>
-   <label id="tattoo-phase" hidden>Origem da tatuagem<select name="tattoo_phase"><option value="">Selecione</option><option value="inclusao">Na inclusão</option><option value="unidade">Feita na unidade</option></select></label>
+   <label id="tattoo-phase" hidden>Origem da tatuagem<select name="tattoo_phase"><option value="">Selecione</option><option value="inclusao">Tatuagens</option><option value="unidade">Tatuagens Posteriores</option></select></label>
    <label class="wide">Descrição<textarea name="description" maxlength="1000" rows="3"></textarea></label>
    <label class="wide" id="tattoo-location" hidden>Localização no corpo<input name="location" maxlength="300" placeholder="Ex.: antebraço esquerdo"></label>
    <label class="wide">Selecionar foto<input id="photo-file" type="file" accept="image/jpeg,image/png,image/webp"></label>
@@ -367,7 +380,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <dialog id="classify-dialog" aria-labelledby="classify-title">
  <h2 id="classify-title">Classificar tatuagem</h2>
  <form id="classify-form">
-  <div class="fields"><label>Origem<select name="phase" required><option value="">Selecione</option><option value="inclusao">Na inclusão</option><option value="unidade">Feita na unidade</option></select></label>
+  <div class="fields"><label>Origem<select name="phase" required><option value="">Selecione</option><option value="inclusao">Tatuagens</option><option value="unidade">Tatuagens Posteriores</option></select></label>
   <label>Data da observação, se conhecida<input name="observed_on" type="date"></label></div>
   <p id="classify-error" role="alert"></p>
   <div class="actions"><button class="primary">Salvar classificação</button><button id="classify-cancel" type="button">Cancelar</button></div>
@@ -379,7 +392,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   <h3>Gerar backup</h3><fieldset class="backup-options"><legend>Grupos de dados</legend>
  <label><input type="checkbox" class="backup-all"> Selecionar tudo</label>
  <label><input type="checkbox" name="groups" value="fichas"> Fichas</label>
- <label><input type="checkbox" name="groups" value="fotos"> Fotos e tatuagens</label>
+ <label><input type="checkbox" name="groups" value="fotos"> Imagens</label>
  <label><input type="checkbox" name="groups" value="anotacoes"> Anotações datadas</label>
  <label><input type="checkbox" name="groups" value="contas"> Contas, papéis e bloqueios</label>
  <label><input type="checkbox" name="groups" value="auditoria"> Histórico de auditoria</label>
@@ -394,7 +407,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   <fieldset class="backup-options"><legend>Grupos de dados</legend>
  <label><input type="checkbox" class="backup-all"> Selecionar tudo</label>
  <label><input type="checkbox" name="groups" value="fichas"> Fichas</label>
- <label><input type="checkbox" name="groups" value="fotos"> Fotos e tatuagens</label>
+ <label><input type="checkbox" name="groups" value="fotos"> Imagens</label>
  <label><input type="checkbox" name="groups" value="anotacoes"> Anotações datadas</label>
  <label><input type="checkbox" name="groups" value="contas"> Contas, papéis e bloqueios</label>
  <label><input type="checkbox" name="groups" value="auditoria"> Histórico de auditoria</label>

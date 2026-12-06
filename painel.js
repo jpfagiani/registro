@@ -199,11 +199,11 @@ const photoStatus = byId('photos-status');
 const photoGallery = byId('photo-galleries');
 const canContribute = () => ['admin', 'editor'].includes(account?.role);
 const photoGroups = [
- ['trajetoria', '', 'Trajetória na unidade'],
- ['tatuagem', 'inclusao', 'Tatuagens na inclusão'],
- ['tatuagem', 'unidade', 'Tatuagens feitas na unidade'],
+ ['tatuagem', 'inclusao', 'Tatuagens'],
+ ['tatuagem', 'unidade', 'Tatuagens Posteriores'],
  ['tatuagem', '', 'Tatuagens com origem não informada'],
- ['diversas', '', 'Fotos diversas']
+ ['diversas', '', 'Fotos diversas'],
+ ['trajetoria', '', 'Bilhetes']
 ];
 const localDate = () => new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(new Date());
 const observedDate = value => value.split('-').reverse().join('/');
@@ -410,7 +410,6 @@ function createWebLink(value, label) {
 function openProfile(row, fromLookup = false) {
  const profileStatus = byId('profile-status');
  profileStatus.hidden = true;
- byId('profile-back').textContent = fromLookup ? 'Voltar à busca' : 'Voltar à tabela';
  byId('profile-name').textContent = row.nome;
 
  const facts = byId('profile-fields');
@@ -936,7 +935,7 @@ const backupDialog = byId('backup-dialog');
 const backupForm = byId('backup-form');
 const restoreForm = byId('restore-form');
 const backupStatus = byId('backup-status');
-const backupLabels = {fichas:'Fichas', fotos:'Fotos e tatuagens', anotacoes:'Anotações', contas:'Contas', auditoria:'Auditoria'};
+const backupLabels = {fichas:'Fichas', fotos:'Imagens', anotacoes:'Anotações', contas:'Contas', auditoria:'Auditoria'};
 for (const form of [backupForm, restoreForm]) {
  const all = form.querySelector('.backup-all');
  const boxes = [...form.querySelectorAll('[name="groups"]')];
