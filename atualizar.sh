@@ -39,9 +39,12 @@ fi
 
 health() {
     attempt=0
-    until curl --noproxy '*' -fsS --max-time 3 http://127.0.0.1:8189/healthz >/dev/null; do
+    until health_error=$(curl --noproxy '*' -fsS --max-time 3 http://127.0.0.1:8189/healthz 2>&1 >/dev/null); do
         attempt=$((attempt + 1))
-        [ "$attempt" -lt 8 ] || return 1
+        if [ "$attempt" -ge 8 ]; then
+            printf '%s\n' 'O painel interno não respondeu após 8 tentativas.' "$health_error" >&2
+            return 1
+        fi
         sleep 1
     done
 }
