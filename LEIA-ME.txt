@@ -42,7 +42,7 @@ No navegador, confira login e saída, busca e paginação, abertura e edição d
 
 Administradores podem criar, desativar e reativar contas, alterar perfis, redefinir senhas e encerrar sessões. Mantenha uma segunda conta administrativa individual para recuperação. Entregue credenciais iniciais por um canal institucional seguro.
 
-A busca devolve 50 resultados por página. O painel carrega a ficha completa sob demanda. O perfil Consulta tem acesso de leitura a todas as fichas e fotos. Exportações oficiais exigem autorização no servidor. O navegador monta Excel e CSV e abre o diálogo de impressão para PDF. As fotos ficam na base.
+A busca devolve 50 resultados por página. O painel carrega a ficha completa sob demanda. O perfil Consulta tem acesso de leitura a todas as fichas e fotos. O perfil Editor pode cadastrar e editar fichas, incluir informações e fotos, classificar tatuagens, importar e exportar registros. O perfil Administrador também pode criar e gerenciar contas de usuários. Exportações oficiais exigem autorização no servidor. O navegador monta Excel e CSV e abre o diálogo de impressão para PDF. As fotos ficam na base.
 
 O SQLite guarda ações administrativas, alterações de fichas, inclusão de fotos, importações e solicitações de exportação. Para consultar o histórico no servidor:
 

@@ -17,15 +17,24 @@ class Smoke(unittest.TestCase):
             painel.DB = Path(directory) / "panel.sqlite3"
             with painel.database() as db:
                 db.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, "
-                           "password_hash TEXT NOT NULL, role TEXT NOT NULL)")
+                           "password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('admin', 'consulta')))")
                 db.execute("CREATE TABLE records (record_key TEXT PRIMARY KEY, payload TEXT NOT NULL, "
                            "version INTEGER NOT NULL DEFAULT 1)")
                 db.execute("INSERT INTO records VALUES (?, ?, ?)",
                            ("legacy", '{"nome":"Ficha anterior","matricula":"legacy","local":"A"}', 2))
                 db.execute("INSERT INTO users VALUES (1, ?, ?, 'admin')",
                            ("gestor", painel.password_hash("gestor-teste-longo")))
+                db.execute("CREATE TABLE disabled_users (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE)")
+                db.execute("CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, user_id INTEGER NOT NULL "
+                           "REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL)")
+                db.execute("INSERT INTO users VALUES (2, 'legado', 'exemplo', 'consulta')")
+                db.execute("INSERT INTO disabled_users VALUES (2)")
+                db.execute("INSERT INTO sessions VALUES ('legacy-session', 1, 4102444800)")
             painel.initialize()
             painel.initialize()
+            with painel.database() as db:
+                self.assertEqual(db.execute("SELECT user_id FROM disabled_users").fetchone()[0], 2)
+                self.assertEqual(db.execute("SELECT user_id FROM sessions WHERE token_hash = 'legacy-session'").fetchone()[0], 1)
             painel.app.testing = True
             admin = painel.app.test_client()
             reader = painel.app.test_client()
@@ -117,6 +126,30 @@ class Smoke(unittest.TestCase):
                 self.assertEqual(restored.execute("SELECT count(*) FROM photos").fetchone()[0], 3)
                 self.assertEqual(restored.execute("SELECT count(*) FROM audit WHERE action = 'export.csv'").fetchone()[0], 1)
             restored.close()
+
+            self.assertEqual(post(admin, "users", username="editor", password="editor-teste-longo",
+                                  role="editor").status_code, 201)
+            editor = painel.app.test_client()
+            self.assertEqual(post(editor, "login", username="editor", password="editor-teste-longo").json["role"], "editor")
+            self.assertEqual(post(editor, "record-notes", **note).status_code, 201)
+            self.assertEqual(editor.post("/api/photos", headers=headers, data=dict(
+                tattoo, tattoo_phase="unidade"), content_type="multipart/form-data").status_code, 201)
+            second_image = io.BytesIO()
+            Image.new("RGB", (32, 32)).save(second_image, format="PNG")
+            second_image.seek(0)
+            self.assertEqual(editor.post("/api/photos", headers=headers, data={
+                "matricula": "AB-001", "category": "principal", "photo": (second_image, "test.png"),
+            }).status_code, 201)
+            self.assertEqual(post(editor, "records", record=dict(row, matricula="EDITOR-01")).json["version"], 1)
+            self.assertEqual(post(editor, "records", record=dict(row, local="B"), version=2).json["version"], 3)
+            self.assertEqual(post(editor, "records/import-preview", records=valid).status_code, 200)
+            self.assertEqual(post(editor, "exports", format="csv").status_code, 200)
+            self.assertEqual(post(editor, "users", username="outro", password="teste-longo",
+                                  role="consulta").status_code, 403)
+            self.assertEqual(editor.get("/api/users").status_code, 403)
+            self.assertEqual(post(editor, "users/manage", username="gestor", action="revoke").status_code, 403)
+            self.assertEqual(post(admin, "users/manage", username="editor", action="role", role="consulta").status_code, 200)
+            self.assertEqual(editor.get("/api/me").status_code, 401)
 
 
 if __name__ == "__main__":

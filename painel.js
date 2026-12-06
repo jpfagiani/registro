@@ -43,11 +43,12 @@ async function api(path, payload) {
  }
  return data;
 }
-const roleLabel = role => role === 'admin' ? 'Administrador' : 'Consulta';
-const adminControls = ['manage-users','home-new','home-import','home-excel','home-pdf','table-import','new','print','table-excel','export','profile-edit','profile-excel','profile-print','profile-pdf'];
+const roleLabel = role => ({admin:'Administrador', editor:'Editor', consulta:'Consulta'})[role];
+const recordControls = ['home-new','home-import','home-excel','home-pdf','table-import','new','print','table-excel','export','profile-edit','profile-excel','profile-print','profile-pdf'];
 function applyRole() {
  const isAdmin = account?.role === 'admin';
- for (const id of adminControls) byId(id).hidden = !isAdmin;
+ byId('manage-users').hidden = !isAdmin;
+ for (const id of recordControls) byId(id).hidden = !canContribute();
  byId('user-badge').textContent = account ? account.username + ' · ' + roleLabel(account.role) : '';
 }
 async function enterPanel(user) {
@@ -189,7 +190,7 @@ const photoCamera = byId('photo-camera');
 const photoHeading = byId('profile-photo');
 const photoStatus = byId('photos-status');
 const photoGallery = byId('photo-galleries');
-const canEditPhotos = () => account?.role === 'admin';
+const canContribute = () => ['admin', 'editor'].includes(account?.role);
 const photoGroups = [
  ['trajetoria', '', 'Trajetória na unidade'],
  ['tatuagem', 'inclusao', 'Tatuagens na inclusão'],
@@ -264,7 +265,7 @@ function renderPhotoCards(items) {
    caption.textContent = [item.location, item.description].filter(Boolean).join(' · ') || label;
    date.textContent = datedLabel(item);
    caption.append(date);
-   if (category === 'tatuagem' && !phase && canEditPhotos()) {
+   if (category === 'tatuagem' && !phase && canContribute()) {
     const classify = document.createElement('button');
     classify.type = 'button';
     classify.textContent = 'Classificar';
@@ -278,7 +279,7 @@ function renderPhotoCards(items) {
   const sectionHeader = document.createElement('div');
   sectionHeader.className = 'photo-category-header';
   sectionHeader.append(heading);
-  if (canEditPhotos() && (category !== 'tatuagem' || phase)) {
+  if (canContribute() && (category !== 'tatuagem' || phase)) {
    const button = document.createElement('button');
    button.type = 'button';
    button.className = 'photo-category-button';
@@ -297,7 +298,7 @@ async function showPhotos(row, message) {
  clearPhotos();
  const sequence = photoSequence;
  photoRow = row;
- byId('main-photo-button').hidden = !canEditPhotos();
+ byId('main-photo-button').hidden = !canContribute();
  photoStatus.textContent = 'Carregando fotos…';
  try {
   const items = await api('photos?' + new URLSearchParams({matricula:row.matricula}));
@@ -324,7 +325,7 @@ photoFile.onchange = () => { if (photoFile.files.length) photoCamera.value = '';
 photoCamera.onchange = () => { if (photoCamera.files.length) photoFile.value = ''; };
 
 function openPhotoEditor(category, phase = '') {
- if (!photoRow || !canEditPhotos()) return;
+ if (!photoRow || !canContribute()) return;
  photoForm.reset();
  photoCategory.value = category;
  photoForm.elements.namedItem('tattoo_phase').value = phase;
@@ -816,7 +817,7 @@ async function showNotes(row) {
  const status = byId('notes-status');
  list.replaceChildren();
  status.textContent = 'Carregando informações…';
- byId('note-add').hidden = !canEditPhotos();
+ byId('note-add').hidden = !canContribute();
  try {
   const notes = await api('record-notes?' + new URLSearchParams({key:row.key}));
   if (!profile.open || photoRow?.key !== row.key || sequence !== notesSequence) return;
@@ -833,7 +834,7 @@ async function showNotes(row) {
  }
 }
 byId('note-add').onclick = () => {
- if (!photoRow || !canEditPhotos()) return;
+ if (!photoRow || !canContribute()) return;
  noteForm.reset();
  noteForm.elements.namedItem('observed_on').value = localDate();
  byId('note-error').textContent = '';

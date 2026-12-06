@@ -29,7 +29,7 @@ FIELDS = {
     "funcao": 12000, "local": 3000, "repercussao": 12000,
     "ocorrencias": 30000, "informacoes": 30000,
 }
-ROLES = ("admin", "consulta")
+ROLES = ("admin", "editor", "consulta")
 PHOTO_CATEGORIES = ("principal", "trajetoria", "tatuagem", "diversas")
 PHOTO_LIMIT = 8 * 1024 * 1024
 app = Flask(__name__, static_folder=None)
@@ -52,13 +52,37 @@ def database():
         db.close()
 
 
+def migrate_user_roles(db):
+    # Preserve user IDs and the sessions and account states that reference them.
+    db.execute("PRAGMA foreign_keys = OFF")
+    try:
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            schema = db.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'").fetchone()[0]
+            if "'editor'" in schema:
+                return
+            db.execute("""
+                CREATE TABLE users_new (
+                    id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL,
+                    password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('admin', 'editor', 'consulta'))
+                )
+            """)
+            db.execute("INSERT INTO users_new SELECT id, username, password_hash, role FROM users")
+            db.execute("DROP TABLE users")
+            db.execute("ALTER TABLE users_new RENAME TO users")
+            if db.execute("PRAGMA foreign_key_check").fetchone():
+                raise sqlite3.IntegrityError("A migração de perfis encontrou referências inconsistentes.")
+    finally:
+        db.execute("PRAGMA foreign_keys = ON")
+
+
 def initialize():
     with database() as db:
         db.execute("PRAGMA journal_mode = WAL")
         db.executescript("""
             CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL,
-                password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('admin', 'consulta'))
+                password_hash TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('admin', 'editor', 'consulta'))
             );
             CREATE TABLE IF NOT EXISTS sessions (
                 token_hash TEXT PRIMARY KEY,
@@ -98,6 +122,7 @@ def initialize():
             CREATE INDEX IF NOT EXISTS photos_by_record ON photos(record_key, category, id);
             CREATE UNIQUE INDEX IF NOT EXISTS one_main_photo ON photos(record_key) WHERE category = 'principal';
         """)
+        migrate_user_roles(db)
         db.execute("BEGIN IMMEDIATE")
         for table, fields in (("photos", ("observed_on", "tattoo_phase")),
                               ("records", ("created_at", "updated_at"))):
@@ -166,6 +191,11 @@ def json_object():
 def administrator():
     if g.user["role"] != "admin":
         abort(403, "Apenas administradores podem executar esta ação.")
+
+
+def contributor():
+    if g.user["role"] not in ("admin", "editor"):
+        abort(403, "Apenas editores e administradores podem executar esta ação nas fichas.")
 
 
 def profile(user):
@@ -417,7 +447,7 @@ def get_record():
 
 @app.post("/api/exports")
 def export_records():
-    administrator()
+    contributor()
     args = json_object()
     for field, value in args.items():
         if field not in ("q", "local", "vinculo", "key", "format") or not isinstance(value, str) or len(value) > 4000:
@@ -441,7 +471,7 @@ def export_records():
 
 @app.post("/api/records")
 def save_record():
-    administrator()
+    contributor()
     obj = json_object()
     row = validate_record(obj.get("record"))
     key = record_key(row["matricula"])
@@ -491,7 +521,7 @@ def import_rows(db, items):
 @app.post("/api/records/import")
 @app.post("/api/records/import-preview")
 def import_records():
-    administrator()
+    contributor()
     items = json_object().get("records")
     if not isinstance(items, list) or not 1 <= len(items) <= 20000:
         abort(400, "Envie de 1 a 20.000 registros por importação.")
@@ -541,7 +571,7 @@ def photos():
                 (key,),
             ).fetchall()
         return jsonify([dict(item) for item in result])
-    administrator()
+    contributor()
     key = record_key(request.form.get("matricula", "").strip())
     category = request.form.get("category", "")
     location = request.form.get("location", "").strip()
@@ -584,7 +614,7 @@ def event_date(value):
 
 @app.post("/api/tattoo-classification")
 def classify_tattoo():
-    administrator()
+    contributor()
     obj = json_object()
     phase, photo_id = obj.get("phase"), obj.get("id")
     if phase not in ("inclusao", "unidade") or type(photo_id) is not int or not 1 <= photo_id < 2**63:
@@ -611,7 +641,7 @@ def record_notes():
                 "ORDER BY observed_on DESC, id DESC", (request.args.get("key", ""),),
             ).fetchall()
         return jsonify([dict(row) for row in rows])
-    administrator()
+    contributor()
     obj = json_object()
     key, body = obj.get("key"), obj.get("body")
     observed_on = event_date(obj.get("observed_on"))

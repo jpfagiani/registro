@@ -154,6 +154,19 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 #main-photo-date{font-size:11px;text-align:center}
 #record-dates{margin-bottom:0}
 #note-error,#classify-error{color:var(--danger)}
+/* Editor de ficha */
+#editor{--editor-inset:clamp(14px,3vw,30px);width:min(1080px,calc(100vw - 24px));max-width:none;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);padding:0;overflow:hidden}
+#editor[open],#editor form{display:flex;flex-direction:column;min-height:0}
+#editor h2{flex:none;padding:var(--editor-inset) var(--editor-inset) 12px}
+#editor .editor-content{overflow:auto;padding:4px var(--editor-inset) 14px;min-height:0}
+#editor .fields{margin:0;gap:14px 18px}
+#editor textarea{min-height:106px;resize:vertical}
+#editor #edit-review{margin-top:12px}
+#editor .editor-actions{flex:none;padding:12px var(--editor-inset);background:var(--white)}
+@media(min-width:850px){
+ #editor .fields{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #editor .fields .wide{grid-column:auto}
+}
 </style>
 </head>
 <body>
@@ -218,7 +231,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <div id="report-records"></div>
 </section>
 <dialog id="editor" aria-labelledby="editor-title"><h2 id="editor-title">Novo registro</h2><form id="form">
-<div class="fields">
+<div class="editor-content"><div class="fields">
 <label>Nome<input name="nome" required maxlength="300"></label>
 <label>Matrícula<input name="matricula" required maxlength="64"></label>
 <label>Vulgo<input name="vulgo" maxlength="1500"></label>
@@ -227,7 +240,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <label>Repercussão<input name="repercussao" maxlength="12000"></label>
 <label class="wide">Função / observação<textarea name="funcao" maxlength="12000"></textarea></label>
 <label class="wide">Informações adicionais<textarea name="informacoes" maxlength="30000"></textarea></label><label class="wide">Faltas disciplinares (uma por linha)<textarea name="ocorrencias" maxlength="30000"></textarea></label>
-</div><button type="button" id="edit-review" hidden>Conferir versão atual</button><p id="error" role="alert"></p><div class="actions"><button class="primary">Salvar registro</button><button type="button" id="cancel">Cancelar</button></div></form></dialog>
+</div><button type="button" id="edit-review" hidden>Conferir versão atual</button><p id="error" role="alert"></p></div><div class="actions editor-actions"><button class="primary">Salvar registro</button><button type="button" id="cancel">Cancelar</button></div></form></dialog>
 <dialog id="profile" aria-labelledby="profile-name">
 <div class="profile-heading">
  <div class="photo-slot">
@@ -268,7 +281,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
  <form id="user-form">
   <div class="fields">
    <label>Usuário<input name="username" required minlength="3" maxlength="50" autocomplete="off"></label>
-   <label>Perfil<select name="role"><option value="consulta">Consulta</option><option value="admin">Administrador</option></select></label>
+   <label>Perfil<select name="role"><option value="consulta">Consulta</option><option value="editor">Editor</option><option value="admin">Administrador</option></select></label>
    <label class="wide">Senha inicial<input name="password" type="password" required minlength="6" maxlength="256" autocomplete="new-password"></label>
   </div>
   <button class="primary">Criar usuário</button>
@@ -278,7 +291,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
  <div class="fields">
   <label>Conta<select name="username" required></select></label>
   <label>Ação<select name="action"><option value="revoke">Encerrar sessões</option><option value="disable">Desativar conta</option><option value="enable">Reativar conta</option><option value="role">Alterar perfil</option><option value="password">Redefinir senha</option></select></label>
-  <label id="manage-role" hidden>Novo perfil<select name="role"><option value="consulta">Consulta</option><option value="admin">Administrador</option></select></label>
+  <label id="manage-role" hidden>Novo perfil<select name="role"><option value="consulta">Consulta</option><option value="editor">Editor</option><option value="admin">Administrador</option></select></label>
   <label id="manage-password" hidden>Nova senha<input name="password" type="password" minlength="6" maxlength="256" autocomplete="new-password"></label>
  </div>
  <button class="primary">Aplicar</button>
