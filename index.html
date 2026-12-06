@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Controle de Privados de Liberdade</title>
+<title>Controle de Pessoas Privadas de Liberdade</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f6efdf;color:#1f1a13;font:16px system-ui,sans-serif}header{background:#1f1a12;color:white;padding:20px max(5vw,20px);display:flex;justify-content:space-between;align-items:center;gap:16px}header strong{letter-spacing:.06em}header span{font-size:14px;color:#ece0c5}main{width:min(1440px,90%);margin:48px auto}h1{font-size:clamp(32px,5vw,48px);letter-spacing:-.045em;margin:0}h2{margin:0;font-size:20px}p{color:#584424}.intro,.toolbar,.summary,.actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.intro,.summary{justify-content:space-between}.intro{margin-bottom:24px}.panel{background:white;border:1px solid #e7d7b5;border-radius:16px;overflow:hidden;box-shadow:0 8px 26px #1f1a120b}.toolbar,.summary{padding:18px 22px}.toolbar{background:#f7f9fc;align-items:end;border-bottom:1px solid #e7d7b5}.toolbar label:first-child{flex:1;min-width:min(100%,240px)}label{display:grid;gap:6px;font-size:14px;font-weight:650}input,select,textarea,button{font:inherit;border-radius:8px;padding:10px 12px;border:1px solid #c5a66a;background:white;color:inherit;min-width:0}button{cursor:pointer;font-weight:650;font-size:14px}button:hover{background:#f5eddb}.primary{background:#5a4525;color:white;border-color:#5a4525}.primary:hover{background:#453620}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;min-width:920px}th{background:#f5eddb;color:#43351f;font-size:14px}th,td{padding:15px;border-top:1px solid #ece0c5;vertical-align:middle}tbody tr:hover{background:#fcf9f2}.person{display:flex;align-items:center;gap:12px;font-weight:700}.avatar{display:grid;place-items:center;background:#f3ead7;color:#4b3a21;border-radius:10px;width:38px;height:38px;flex:none;font-size:13px}.tag{background:#f6f0e0;padding:5px 9px;border-radius:6px;white-space:nowrap;font-size:14px}.muted{font-size:14px;color:#664f28}.empty{text-align:center;padding:40px}dialog{width:min(620px,92vw);border:1px solid #e7d7b5;border-radius:16px;padding:24px;color:inherit}dialog::backdrop{background:#1f1a1288}.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:20px 0}.wide{grid-column:1/-1}pre{white-space:pre-wrap;font:inherit;color:#43351f}.status{min-height:1.4em}@media(max-width:520px){main{margin:24px auto}.fields{grid-template-columns:1fr}}@media print{header,.toolbar,.actions,td button,.status{display:none!important}main{width:100%;margin:0}table{min-width:0}th,td{padding:5px}.panel{box-shadow:none}}
 .person button{padding:0;border:0;color:#5a4525;background:none;text-align:left;font:inherit}.person button:hover{text-decoration:underline}.profile-heading{display:flex;gap:14px;align-items:center}.profile-heading .avatar{width:56px;height:56px;font-size:18px}.fact,.incident{background:#f6f0e0;border-radius:8px;padding:13px;overflow-wrap:anywhere}.fact dt{font-size:14px;font-weight:700;color:#584424}.fact dd{margin:4px 0 0;white-space:pre-wrap}.incident{border-left:4px solid #695129;margin:8px 0;white-space:pre-wrap}.incident-list{padding:0;list-style:none}
@@ -233,6 +233,14 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 }
 #profile-fields .fact-repercussion{grid-column:1/-1}
 #profile-fields .fact-repercussion a{overflow-wrap:anywhere}
+/* Filtros da tabela */
+#management .toolbar{display:grid;grid-template-columns:minmax(190px,2.5fr) repeat(2,minmax(110px,1fr)) auto;align-items:end}
+#management .toolbar label{min-width:0}
+#management .toolbar :is(input,select){width:100%;min-width:0}
+#management .toolbar #clear{white-space:nowrap}
+@media(max-width:680px){#management .toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}#management .toolbar label:first-child{grid-column:1/-1}#management .toolbar #clear{justify-self:start}}
+@media(max-width:400px){#management .toolbar{grid-template-columns:minmax(0,1fr)}}
+@media print{#management .toolbar{display:none!important}}
 </style>
 </head>
 <body>
@@ -252,7 +260,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
   </form>
  </div>
 </section>
-<header id="panel-header" hidden><button class="brand" id="go-home"><img class="brand-emblem" src="/assets/brasao-login.png" alt="" width="40" height="40"><span class="brand-name">Controle de Privados de Liberdade</span></button><div class="header-actions"><span class="environment" id="user-badge"></span><button id="manage-users" hidden>Usuários</button><button id="backup-open" hidden>Backup</button><button id="sign-out">Sair</button></div></header>
+<header id="panel-header" hidden><button class="brand" id="go-home"><img class="brand-emblem" src="/assets/brasao-login.png" alt="" width="40" height="40"><span class="brand-name">Controle de Pessoas Privadas de Liberdade</span></button><div class="header-actions"><span class="environment" id="user-badge"></span><button id="manage-users" hidden>Usuários</button><button id="backup-open" hidden>Backup</button><button id="sign-out">Sair</button></div></header>
 <main id="panel-main" hidden>
 <section id="home" class="home" aria-labelledby="home-title">
  <div class="hero"><div class="home-heading"><div><h1 id="home-title">Buscar registros</h1><p>Consulte uma ficha por nome, matrícula ou vulgo/apelido.</p></div><button id="go-table">Ver todos os registros</button></div>
@@ -273,7 +281,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 </section>
 <section id="management" hidden aria-label="Todos os registros">
 <button id="back-home">Voltar à busca</button>
-<section class="intro"><div><h1>Registro de Privados de Liberdade</h1><p>Consulte registros de custódia, observações e ocorrências disciplinares.</p></div><div class="actions"><button id="table-import">Importar Excel</button><button class="primary" id="new">+ Novo registro</button></div></section>
+<section class="intro"><div><h1>Registro de Pessoas Privadas de Liberdade</h1><p>Consulte registros de custódia, observações e ocorrências disciplinares.</p></div><div class="actions"><button id="table-import">Importar Excel</button><button class="primary" id="new">+ Novo registro</button></div></section>
 <p id="status" class="table-status" role="status" hidden></p><section class="panel" aria-label="Consulta de registros">
 <div class="toolbar">
 <label>Busca<input id="search" type="search" placeholder="Nome, matrícula, vulgo ou função"></label>
