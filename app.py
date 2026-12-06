@@ -30,6 +30,7 @@ APP_DIR = Path(__file__).resolve().parent
 DB = Path(os.environ.get("PAINEL_DB", "/var/lib/painel-registros/painel.sqlite3"))
 COOKIE = "painel_sessao"
 SESSION_SECONDS = 8 * 60 * 60
+IDLE_SECONDS = 5 * 60
 FIELDS = {
     "nome": 300, "matricula": 64, "vulgo": 1500, "vinculo": 512,
     "funcao": 12000, "local": 3000, "repercussao": 12000,
@@ -140,6 +141,11 @@ def initialize():
             for column in fields:
                 if column not in present:
                     db.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
+        session_columns = {column["name"] for column in db.execute("PRAGMA table_info(sessions)")}
+        if "last_activity" not in session_columns:
+            db.execute("ALTER TABLE sessions ADD COLUMN last_activity INTEGER")
+            db.execute("UPDATE sessions SET last_activity = MIN(?, expires - ?)",
+                       (int(time.time()), SESSION_SECONDS))
 
         schema = db.execute("SELECT sql FROM sqlite_master WHERE name = 'photos' AND type = 'table'").fetchone()[0]
         if "'repercussao'" not in schema:
@@ -310,14 +316,40 @@ def authorize():
     if not 20 <= len(token) <= 128 or not re.fullmatch(r"[A-Za-z0-9_-]{43}", tab_token):
         abort(401, "Entre para acessar o painel.")
     g.token_hash = token_hash(token)
+    now = int(time.time())
+    idle_cutoff = now - IDLE_SECONDS
+    idle = False
     with database() as db:
         g.user = db.execute(
-            "SELECT users.* FROM users JOIN sessions ON sessions.user_id = users.id "
-            "WHERE sessions.token_hash = ? AND sessions.tab_hash = ? AND sessions.expires > ? AND NOT EXISTS (SELECT 1 FROM disabled_users WHERE user_id = users.id)",
-            (g.token_hash, token_hash(tab_token), int(time.time())),
+            "SELECT users.*, sessions.expires, sessions.last_activity "
+            "FROM users JOIN sessions ON sessions.user_id = users.id "
+            "WHERE sessions.token_hash = ? AND sessions.tab_hash = ? "
+            "AND NOT EXISTS (SELECT 1 FROM disabled_users WHERE user_id = users.id)",
+            (g.token_hash, token_hash(tab_token)),
         ).fetchone()
+        if g.user is not None:
+            idle = g.user["last_activity"] is None or g.user["last_activity"] <= idle_cutoff
+            absolute_expired = g.user["expires"] <= now
+            if idle or absolute_expired:
+                removed = db.execute(
+                    "DELETE FROM sessions WHERE token_hash = ? "
+                    "AND (expires <= ? OR last_activity IS NULL OR last_activity <= ?)",
+                    (g.token_hash, now, idle_cutoff),
+                )
+                if removed.rowcount:
+                    audit(db, "session.idle" if idle else "session.expired")
+                g.user = None
+            elif request.path != "/api/logout" and g.user["last_activity"] < now:
+                touched = db.execute(
+                    "UPDATE sessions SET last_activity = MAX(last_activity, ?) "
+                    "WHERE token_hash = ? AND expires > ? AND last_activity > ?",
+                    (now, g.token_hash, now, idle_cutoff),
+                )
+                if not touched.rowcount:
+                    g.user = None
     if g.user is None:
-        abort(401, "Sessão encerrada. Entre novamente.")
+        abort(401, "Sessão encerrada por inatividade. Entre novamente." if idle
+              else "Sessão encerrada. Entre novamente.")
 
 
 @app.after_request
@@ -390,8 +422,8 @@ def login():
         previous = request.cookies.get(COOKIE, "")
         if 20 <= len(previous) <= 128:
             db.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash(previous),))
-        db.execute("INSERT INTO sessions(token_hash, user_id, expires, tab_hash) VALUES (?, ?, ?, ?)",
-                   (token_hash(token), user["id"], now + SESSION_SECONDS, token_hash(tab_token)))
+        db.execute("INSERT INTO sessions(token_hash, user_id, expires, tab_hash, last_activity) VALUES (?, ?, ?, ?, ?)",
+                   (token_hash(token), user["id"], now + SESSION_SECONDS, token_hash(tab_token), now))
         audit(db, "session.login", actor=user["username"])
     response = jsonify(dict(profile(user), tab_token=tab_token))
     response.set_cookie(COOKIE, token, httponly=True,
@@ -404,11 +436,18 @@ def me():
     return jsonify(profile(g.user))
 
 
+@app.post("/api/session/activity")
+def session_activity():
+    return jsonify(ok=True)
+
+
 @app.post("/api/logout")
 def logout():
+    reason = json_object().get("reason")
     with database() as db:
-        db.execute("DELETE FROM sessions WHERE token_hash = ?", (g.token_hash,))
-        audit(db, "session.logout")
+        removed = db.execute("DELETE FROM sessions WHERE token_hash = ?", (g.token_hash,))
+        if removed.rowcount:
+            audit(db, "session.idle" if reason == "idle" else "session.logout")
     response = jsonify(ok=True)
     response.delete_cookie(COOKIE, httponly=True, samesite="Strict", secure=request.is_secure, path="/")
     return response

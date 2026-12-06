@@ -201,3 +201,6 @@ e os arquivos exportados em outros locais ficam preservados.
 
 Os pacotes Debian e as configurações de rede permanecem disponíveis para
 outros serviços. O script não executa purge nem autoremove.
+
+A sessão encerra após 5 minutos sem atividade. O navegador volta ao login
+e o servidor rejeita sessões vencidas. A auditoria registra esses encerramentos.

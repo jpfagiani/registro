@@ -39,6 +39,7 @@ class RequestError extends Error {
 }
 async function api(path, payload) {
 
+ const requestToken = tabToken;
  const headers = {'X-Painel-Request':'1', ...sessionHeaders()};
  const multipart = payload instanceof FormData;
  if (!multipart) headers['Content-Type'] = 'application/json';
@@ -47,15 +48,67 @@ async function api(path, payload) {
  };
  const response = await fetch('/api/' + path, options);
  const data = await response.json().catch(() => ({}));
+ if (path !== 'login' && requestToken !== tabToken) throw new RequestError('Sessão encerrada.', 401);
  if (!response.ok) {
   if (response.status === 401 && path !== 'login' && account) {
    leavePanel();
-   loginError.textContent = 'Sessão encerrada. Entre novamente.';
+   loginError.textContent = data.error || 'Sessão encerrada. Entre novamente.';
   }
   throw new RequestError(data.error || (response.status === 413 ? 'O volume máximo foi excedido. Reduza o lote ou aplique filtros.' : response.status === 429 ? 'Aguarde antes de tentar entrar novamente.' : 'Não foi possível concluir a operação.'), response.status);
  }
  return data;
 }
+const idleLimit = 5 * 60 * 1000;
+const activityInterval = 10 * 1000;
+let lastUserActivity = 0;
+let lastActivitySent = 0;
+let idleTimer;
+let activityTimer;
+function clearIdleTimers() {
+ clearTimeout(idleTimer);
+ clearTimeout(activityTimer);
+ idleTimer = activityTimer = undefined;
+}
+function closeIdleSession() {
+ if (!account) return;
+ const headers = {'Content-Type':'application/json','X-Painel-Request':'1',...sessionHeaders()};
+ fetch('/api/logout', {method:'POST', headers, body:JSON.stringify({reason:'idle'}), keepalive:true}).catch(() => {});
+ leavePanel();
+ loginError.textContent = 'Sessão encerrada após 5 minutos de inatividade. Entre novamente.';
+}
+function checkIdleTime() {
+ if (!account) return false;
+ const remaining = idleLimit - (Date.now() - lastUserActivity);
+ clearTimeout(idleTimer);
+ if (remaining <= 0) {
+  closeIdleSession();
+  return false;
+ }
+ idleTimer = setTimeout(checkIdleTime, remaining);
+ return true;
+}
+function sendRecentActivity() {
+ activityTimer = undefined;
+ if (!checkIdleTime()) return;
+ lastActivitySent = Date.now();
+ api('session/activity', {}).catch(() => {});
+}
+function trackUserActivity(event) {
+ if (!event.isTrusted || !account || !checkIdleTime()) return;
+ lastUserActivity = Date.now();
+ checkIdleTime();
+ if (activityTimer === undefined) {
+  activityTimer = setTimeout(sendRecentActivity, Math.max(0, activityInterval - (lastUserActivity - lastActivitySent)));
+ }
+}
+for (const event of ['pointerdown','keydown','input','wheel','touchstart']) {
+ document.addEventListener(event, trackUserActivity, {capture:true,passive:true});
+}
+document.addEventListener('visibilitychange', () => {
+ if (document.visibilityState === 'visible') checkIdleTime();
+});
+window.addEventListener('pageshow', checkIdleTime);
+
 const roleLabel = role => ({admin:'Administrador', editor:'Editor', consulta:'Consulta'})[role];
 const recordControls = ['home-new','home-import','home-import-photos','home-excel','home-pdf','table-import','table-import-photos','new','table-export','profile-edit','profile-export','profile-print'];
 function applyRole() {
@@ -67,6 +120,9 @@ function applyRole() {
 }
 async function enterPanel(user) {
  account = user;
+ clearIdleTimers();
+ lastUserActivity = lastActivitySent = Date.now();
+ checkIdleTime();
  loginForm.reset();
  showPassword(false);
  loginError.textContent = '';
@@ -74,6 +130,7 @@ async function enterPanel(user) {
  setLoginView(true);
 }
 function leavePanel() {
+ clearIdleTimers();
  setTabToken('');
  account = null;
  tableSequence++; lookupSequence++; rows.replaceChildren();
@@ -133,6 +190,7 @@ const auditPrev = byId('audit-prev');
 const auditNext = byId('audit-next');
 const auditLabels = {
  'session.login':'Entrou no sistema','session.logout':'Saiu do sistema',
+ 'session.idle':'Sessão encerrada por inatividade','session.expired':'Sessão expirada',
  'record.searched':'Pesquisou fichas','record.listed':'Listou fichas','record.viewed':'Abriu ficha',
  'record.created':'Cadastrou ficha','record.updated':'Editou ficha','record.imported':'Importou fichas',
  'record.inativar':'Inativou ficha','record.reativar':'Reativou ficha','record.excluir':'Excluiu ficha',
