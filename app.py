@@ -278,7 +278,7 @@ def authorize():
     if not request.path.startswith("/api/"):
         return
     if request.method not in ("GET", "HEAD", "OPTIONS"):
-        is_upload = request.path in ("/api/photos", "/api/photos/import-zip", "/api/backup/restore") and request.mimetype == "multipart/form-data"
+        is_upload = request.path in ("/api/photos", "/api/photos/edit", "/api/photos/import-zip", "/api/backup/restore") and request.mimetype == "multipart/form-data"
         if request.headers.get("X-Painel-Request") != "1" or not (request.is_json or is_upload):
             abort(403, "Solicitação inválida.")
     if request.path == "/api/login" and request.method == "POST":
@@ -1083,6 +1083,60 @@ def record_notes():
                    (key, observed_on, body.strip()))
         audit(db, "record.note_added", key)
     return jsonify(ok=True), 201
+
+
+@app.post("/api/photos/edit")
+def edit_photo():
+    contributor()
+    key = record_key(request.form.get("matricula", "").strip())
+    photo_id = request.form.get("id", type=int)
+    location = request.form.get("location", "").strip()
+    description = request.form.get("description", "").strip()
+    phase = request.form.get("tattoo_phase") or None
+    if not photo_id or not 1 <= photo_id < 2**63 or len(location) > 300 or len(description) > 1000:
+        abort(400, "Imagem, localização ou descrição inválida.")
+    if phase not in (None, "inclusao", "unidade"):
+        abort(400, "Origem da tatuagem inválida.")
+    date_value = request.form.get("observed_on")
+    observed_on = event_date(date_value) if date_value else None
+    upload = request.files.get("photo")
+    image = normalize_photo(upload) if upload else None
+    with database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        previous = db.execute("SELECT category, tattoo_phase FROM photos WHERE id = ? AND record_key = ?",
+                              (photo_id, key)).fetchone()
+        if previous is None:
+            abort(404, "Imagem não encontrada nesta ficha.")
+        tattoo = previous["category"] == "tatuagem"
+        db.execute("UPDATE photos SET description = ?, location = ?, observed_on = ?, "
+                   "tattoo_phase = ?, image = COALESCE(?, image) WHERE id = ? AND record_key = ?",
+                   (description, location if tattoo else "", observed_on,
+                    (phase or previous["tattoo_phase"]) if tattoo else None, image, photo_id, key))
+        audit(db, "photo.updated", key + ":" + str(photo_id))
+    return jsonify(ok=True)
+
+
+@app.post("/api/photos/delete")
+def delete_photos():
+    administrator()
+    obj = json_object()
+    key = obj.get("key")
+    ids = obj.get("ids")
+    if (not isinstance(key, str) or not key or len(key) > 256 or not isinstance(ids, list)
+            or not 1 <= len(ids) <= 20000 or any(type(item) is not int or not 1 <= item < 2**63 for item in ids)
+            or len(set(ids)) != len(ids)):
+        abort(400, "Seleção de imagens inválida.")
+    if obj.get("confirmation") != "EXCLUIR":
+        abort(400, "Confirme a exclusão das imagens.")
+    with database() as db:
+        db.execute("BEGIN IMMEDIATE")
+        result = db.execute("DELETE FROM photos WHERE record_key = ? "
+                            "AND id IN (SELECT value FROM json_each(?))", (key, json.dumps(ids)))
+        if result.rowcount != len(ids):
+            abort(409, "Alguma imagem selecionada mudou ou não pertence à ficha. Atualize a seleção.")
+        for photo_id in ids:
+            audit(db, "photo.deleted", key + ":" + str(photo_id))
+    return jsonify(count=len(ids))
 
 
 @app.get("/api/photos/<int:photo_id>")

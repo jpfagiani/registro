@@ -164,3 +164,12 @@ substituição for marcada e você confirmar a importação. Imagens de tatuagem
 entram sem origem informada e podem ser classificadas na ficha.
 Use arquivos RAR de volume único e sem senha. O instalador e o atualizador
 instalam python3-libarchive-c se necessário.
+
+## Gerenciar imagens da ficha
+
+Clique na imagem para abrir a visualização ampliada. Também é possível
+marcar os checkboxes para exibir as ações de imagens na ficha. Editores e
+administradores podem editar uma imagem por vez, atualizar seus dados
+e anexar outra foto para substituí-la. Administradores podem excluir
+uma ou mais imagens selecionadas após confirmar a operação. As ações
+de imagem não modificam a ficha nem as outras imagens.

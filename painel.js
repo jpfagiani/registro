@@ -261,11 +261,95 @@ function datedLabel(item) {
 }
 let photoRow = null;
 let photoSequence = 0;
+
+let editingPhoto = null;
+let pendingPhotoDeletion = null;
+const selectedPhotos = new Map();
+const photoView = byId('photo-view-dialog');
+const photoDeleteDialog = byId('photo-delete-dialog');
+const mainPhotoChoice = byId('main-photo-choice');
+const canDeletePhotos = () => account?.role === 'admin';
+function updatePhotoSelection() {
+ const count = selectedPhotos.size;
+ byId('photo-selection-bar').hidden = !count;
+ byId('photo-selection-edit').disabled = count !== 1;
+ byId('photo-selection-delete').hidden = !canDeletePhotos();
+ byId('photo-selection-delete').disabled = !count;
+ byId('photo-selection-status').textContent = count + (count === 1 ? ' imagem selecionada' : ' imagens selecionadas');
+}
+function bindPhotoChoice(input, item, label) {
+ input.setAttribute('aria-label', 'Selecionar ' + label);
+ input.checked = false;
+ input.onchange = () => {
+  if (input.checked) selectedPhotos.set(item.id, item);
+  else selectedPhotos.delete(item.id);
+  updatePhotoSelection();
+ };
+}
+function openPhotoView(item, source, label) {
+ if (!source || !photoRow) return;
+ byId('photo-view-title').textContent = label;
+ const image = byId('photo-view-image');
+ image.src = source;
+ image.alt = item.description || label;
+ byId('photo-view-description').textContent = [item.location, item.description, datedLabel(item)].filter(Boolean).join(' · ');
+ const edit = byId('photo-view-edit'), remove = byId('photo-view-delete');
+ edit.hidden = !canContribute();
+ remove.hidden = !canDeletePhotos();
+ edit.onclick = () => { photoView.close(); openPhotoEditor(item.category, item.tattoo_phase, item); };
+ remove.onclick = () => { photoView.close(); openPhotoDelete([item.id]); };
+ photoView.showModal();
+}
+photoView.addEventListener('close', () => {
+ byId('photo-view-image').removeAttribute('src');
+ byId('photo-view-description').textContent = '';
+ byId('photo-view-edit').onclick = byId('photo-view-delete').onclick = null;
+});
+function openPhotoDelete(ids) {
+ if (!canDeletePhotos() || !photoRow || !ids.length) return;
+ pendingPhotoDeletion = {row:photoRow, ids};
+ byId('photo-delete-description').textContent = ids.length === 1
+  ? 'Excluir definitivamente a imagem selecionada?'
+  : 'Excluir definitivamente as ' + ids.length + ' imagens selecionadas?';
+ byId('photo-delete-error').textContent = '';
+ photoDeleteDialog.showModal();
+}
+photoDeleteDialog.addEventListener('close', () => { pendingPhotoDeletion = null; });
+byId('photo-selection-edit').onclick = () => {
+ if (selectedPhotos.size !== 1) return;
+ const item = selectedPhotos.values().next().value;
+ openPhotoEditor(item.category, item.tattoo_phase, item);
+};
+byId('photo-selection-delete').onclick = () => openPhotoDelete([...selectedPhotos.keys()]);
+byId('photo-delete-confirm').onclick = async () => {
+ const pending = pendingPhotoDeletion;
+ if (!pending || !canDeletePhotos()) return;
+ const button = byId('photo-delete-confirm');
+ button.disabled = true;
+ try {
+  const result = await api('photos/delete', {key:pending.row.key, ids:pending.ids, confirmation:'EXCLUIR'});
+  if (photoDeleteDialog.open) photoDeleteDialog.close();
+  if (photoRow === pending.row && profile.open) {
+   showPhotos(pending.row, result.count === 1 ? 'Imagem excluída.' : result.count + ' imagens excluídas.');
+   showNotes(pending.row);
+  }
+ } catch (error) {
+  if (photoDeleteDialog.open) byId('photo-delete-error').textContent = error.message;
+ } finally { button.disabled = false; }
+};
+
 function clearPhotos() {
  photoSequence++;
  for (const url of photoUrls) URL.revokeObjectURL(url);
  photoUrls.clear();
  photoRow = null;
+ selectedPhotos.clear();
+ updatePhotoSelection();
+ byId('main-photo-choice-label').hidden = true;
+ mainPhotoChoice.checked = false;
+ mainPhotoChoice.onchange = null;
+ byId('main-photo-view').hidden = true;
+ byId('main-photo-view').onclick = null;
  photoHeading.hidden = true;
  photoHeading.removeAttribute('src');
  byId('main-photo-date').textContent = '';
@@ -287,9 +371,16 @@ function renderPhotoCards(items) {
   loadPhoto(main, photoHeading).then(loaded => {
    if (!loaded) return;
    photoHeading.hidden = false;
+   const mainView = byId('main-photo-view');
+   mainView.hidden = false;
+   mainView.onclick = () => openPhotoView(main, photoHeading.src, 'Foto principal');
    byId('photo-placeholder').hidden = true;
   });
   byId('main-photo-button').textContent = 'Trocar foto';
+  if (canContribute()) {
+   byId('main-photo-choice-label').hidden = false;
+   bindPhotoChoice(mainPhotoChoice, main, 'foto principal');
+  }
  }
  for (const [category, phase, label] of [...photoGroups, ['repercussao', '', 'Fotos de repercussão']]) {
   const matching = items.filter(item => item.category === category && (category !== 'tatuagem' || (item.tattoo_phase || '') === phase));
@@ -313,8 +404,11 @@ function renderPhotoCards(items) {
     loadPhoto(item, image, link);
     image.alt = item.description || label;
     image.loading = 'lazy';
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
+    link.onclick = event => {
+     if (!link.hasAttribute('href')) return;
+     event.preventDefault();
+     openPhotoView(item, image.src, label);
+    };
     link.append(image);
     card.append(link);
    }
@@ -331,6 +425,15 @@ function renderPhotoCards(items) {
     caption.append(classify);
    }
    card.append(caption);
+   if (canContribute()) {
+    const choice = document.createElement('label');
+    choice.className = 'photo-choice';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    bindPhotoChoice(input, item, item.description || label);
+    choice.append(input, 'Selecionar');
+    card.append(choice);
+   }
    grid.append(card);
   }
 
@@ -363,6 +466,11 @@ async function showPhotos(row, message) {
   if (sequence !== photoSequence || !profile.open) return;
   renderPhotoCards(items);
   photoStatus.textContent = message || '';
+  if (message) {
+   const status = byId('profile-status');
+   status.textContent = message;
+   status.hidden = false;
+  }
  } catch (error) {
   if (sequence === photoSequence && profile.open) photoStatus.textContent = error.message;
  }
@@ -371,10 +479,11 @@ function configurePhotoForm() {
  const tattoo = photoCategory.value === 'tatuagem';
  byId('tattoo-location').hidden = !tattoo;
  byId('tattoo-phase').hidden = !tattoo;
- photoForm.elements.namedItem('tattoo_phase').required = tattoo;
- photoForm.elements.namedItem('location').required = tattoo;
- photoForm.elements.namedItem('description').required = tattoo;
- byId('photo-hint').textContent = tattoo
+ photoForm.elements.namedItem('tattoo_phase').required = tattoo && !editingPhoto;
+ photoForm.elements.namedItem('observed_on').required = !editingPhoto;
+ photoForm.elements.namedItem('location').required = tattoo && !editingPhoto;
+ photoForm.elements.namedItem('description').required = tattoo && !editingPhoto;
+ byId('photo-hint').textContent = editingPhoto ? 'Para trocar a imagem, selecione outro arquivo. Sem arquivo novo, a foto atual é preservada.' : tattoo
   ? 'A foto da tatuagem é opcional. Use JPEG, PNG ou WebP, até 8 MB.'
   : 'JPEG, PNG ou WebP, até 8 MB. Uma nova foto principal substitui a anterior.';
 }
@@ -382,12 +491,17 @@ photoCategory.onchange = configurePhotoForm;
 photoFile.onchange = () => { if (photoFile.files.length) photoCamera.value = ''; };
 photoCamera.onchange = () => { if (photoCamera.files.length) photoFile.value = ''; };
 
-function openPhotoEditor(category, phase = '') {
+function openPhotoEditor(category, phase = '', item = null) {
  if (!photoRow || !canContribute()) return;
+ editingPhoto = item;
  photoForm.reset();
+ byId('photo-title').textContent = item ? 'Editar imagem' : 'Adicionar foto ou tatuagem';
+ photoCategory.disabled = Boolean(item);
  photoCategory.value = category;
- photoForm.elements.namedItem('tattoo_phase').value = phase;
- photoForm.elements.namedItem('observed_on').value = localDate();
+ photoForm.elements.namedItem('tattoo_phase').value = phase || '';
+ photoForm.elements.namedItem('observed_on').value = item ? item.observed_on || '' : localDate();
+ photoForm.elements.namedItem('location').value = item?.location || '';
+ photoForm.elements.namedItem('description').value = item?.description || '';
  byId('photo-error').textContent = '';
  configurePhotoForm();
  photoDialog.showModal();
@@ -404,7 +518,7 @@ photoForm.onsubmit = async event => {
  const file = photoCamera.files[0] || photoFile.files[0];
  const error = byId('photo-error');
  error.textContent = '';
- if (!file && photoCategory.value !== 'tatuagem') {
+ if (!file && !editingPhoto && photoCategory.value !== 'tatuagem') {
   error.textContent = 'Selecione ou tire uma foto.';
   return;
  }
@@ -413,10 +527,11 @@ photoForm.onsubmit = async event => {
   return;
  }
  if (file) data.set('photo', file);
+ if (editingPhoto) data.set('id', editingPhoto.id);
  const submit = photoForm.querySelector('button.primary');
  submit.disabled = true;
  try {
-  await api('photos', data);
+  await api(editingPhoto ? 'photos/edit' : 'photos', data);
   photoDialog.close();
   if (photoRow === row && profile.open) { showPhotos(row, 'Item salvo na ficha.'); showNotes(row); }
  } catch (failure) {
