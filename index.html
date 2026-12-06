@@ -373,7 +373,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 <dialog id="editor" aria-labelledby="editor-title"><h2 id="editor-title">Novo registro</h2><form id="form">
 <div class="editor-content"><div class="fields">
 <label class="editor-name">Nome<input name="nome" required maxlength="300"></label>
-<label class="editor-id">Matrícula<input name="matricula" required maxlength="64"></label>
+<label class="editor-id">Matrícula<input name="matricula" required maxlength="64" placeholder="Ex.: 123.456-7"></label>
 <label class="editor-vulgo">Vulgo<textarea class="editor-compact" name="vulgo" maxlength="1500"></textarea></label>
 <label class="editor-function">Função<textarea class="editor-compact" name="funcao" maxlength="12000"></textarea></label>
 <label class="editor-faction">Facção<textarea class="editor-compact" name="vinculo" maxlength="512"></textarea></label>
@@ -473,7 +473,6 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
  <h2 id="record-management-title">Gerenciar fichas</h2>
  <p id="record-management-description"></p>
  <form id="record-management-form">
-  <label id="record-management-confirm-label" hidden>Digite EXCLUIR para confirmar<input id="record-management-confirm" autocomplete="off"></label>
   <p id="record-management-error" role="alert"></p>
   <div class="actions"><button id="record-management-submit" type="submit">Confirmar</button><button id="record-management-cancel" type="button">Cancelar</button></div>
  </form>

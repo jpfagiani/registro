@@ -50,6 +50,7 @@ def database():
     db.row_factory = sqlite3.Row
     db.create_function("normalize", 1, record_key, deterministic=True)
     db.create_function("compact", 1, compact_key, deterministic=True)
+    db.create_function("registration_key", 1, registration_key, deterministic=True)
     db.execute("PRAGMA foreign_keys = ON")
     try:
         with db:
@@ -180,6 +181,25 @@ def validate_credentials(username, password):
 def record_key(value):
     normalized = unicodedata.normalize("NFD", (value or "").casefold())
     return "".join(char for char in normalized if unicodedata.category(char) != "Mn")
+
+
+def format_registration(value):
+    match = re.fullmatch(r"([0-9][0-9. ]*)(?:-([0-9]*))?", value.strip())
+    if not match:
+        return value.strip()
+    digits = re.sub(r"[. ]", "", match[1])
+    base = re.sub(r"(?<=[0-9])(?=(?:[0-9]{3})+$)", ".", digits)
+    return base + ("-" + match[2] if match[2] else "")
+
+
+def registration_key(value):
+    return record_key(format_registration(value or ""))
+
+
+def format_new_registration(row):
+    row["matricula"] = format_registration(row["matricula"])
+    if len(row["matricula"]) > FIELDS["matricula"]:
+        raise ValueError("A matrícula formatada excede o limite de caracteres.")
 
 
 def compact_key(value):
@@ -479,7 +499,7 @@ def record_filter(args):
         matches = [f"instr(normalize(json_extract(payload, '$.{field}')), ?) > 0" for field in fields]
         values.extend([q] * len(fields))
         compact = compact_key(q)
-        if compact and args.get("mode") == "lookup":
+        if compact and (args.get("mode") == "lookup" or re.fullmatch(r"[0-9. -]+", q)):
             matches.append("instr(compact(record_key), ?) > 0")
             values.append(compact)
         clauses.append("(" + " OR ".join(matches) + ")")
@@ -666,8 +686,8 @@ def manage_records():
     administrator()
     args = json_object()
     action = record_action(args)
-    if action == "excluir" and args.get("confirmation") != "EXCLUIR":
-        abort(400, "Digite EXCLUIR para confirmar a exclusão definitiva.")
+    if action == "excluir" and not (args.get("confirmation") is True or args.get("confirmation") == "EXCLUIR"):
+        abort(400, "Confirme a exclusão definitiva.")
     targets = args.get("targets")
     if (not isinstance(targets, list) or not 1 <= len(targets) <= 20000 or any(
         not isinstance(item, dict) or not isinstance(item.get("key"), str)
@@ -700,14 +720,20 @@ def save_record():
     contributor()
     obj = json_object()
     row = validate_record(obj.get("record"))
-    key = record_key(row["matricula"])
     version = obj.get("version")
+    if version is None:
+        format_new_registration(row)
+    key = record_key(row["matricula"])
     payload = json.dumps(row, ensure_ascii=False)
     if version is not None and (type(version) is not int or version < 1):
         abort(400, "Versão da ficha inválida.")
     try:
         with database() as db:
             if version is None:
+                db.execute("BEGIN IMMEDIATE")
+                if db.execute("SELECT 1 FROM records WHERE registration_key(record_key) = ? LIMIT 1",
+                              (registration_key(key),)).fetchone():
+                    abort(409, "Já existe um registro com essa matrícula.")
                 db.execute("INSERT INTO records(record_key, payload, created_at, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)", (key, payload))
                 next_version = 1
             else:
@@ -732,18 +758,20 @@ def save_record():
 
 
 def import_rows(db, items):
-    rows, problems, seen = [], [], set()
+    rows, problems = [], []
+    seen = {registration_key(row[0]) for row in db.execute("SELECT record_key FROM records")}
     for item in items:
         if not isinstance(item, dict) or type(item.get("line")) is not int or item["line"] < 2:
             abort(400, "Número de linha inválido.")
         try:
             row = validate_record(item.get("record"))
+            format_new_registration(row)
             key = record_key(row["matricula"])
             if not key:
                 raise ValueError("A matrícula precisa conter caracteres identificáveis.")
-            if key in seen or db.execute("SELECT 1 FROM records WHERE record_key = ?", (key,)).fetchone():
+            if registration_key(key) in seen:
                 raise ValueError("Matrícula duplicada.")
-            seen.add(key)
+            seen.add(registration_key(key))
             rows.append((item["line"], key, row))
         except ValueError as error:
             problems.append({"line": item["line"], "message": str(error)})
@@ -917,12 +945,15 @@ def plan_photo_import(db, candidates):
         if address not in resolved:
             row = db.execute("SELECT record_key, json_extract(payload, '$.nome') FROM records "
                              "WHERE record_key = ?", (record_key(address),)).fetchone()
-            if row is None and address.isascii() and address.isdecimal():
-                alternatives = db.execute("SELECT record_key, json_extract(payload, '$.nome') FROM records "
-                                          "WHERE compact(record_key) = ? LIMIT 2", (address,)).fetchall()
+            if row is None:
+                query = "SELECT record_key, json_extract(payload, '$.nome') FROM records WHERE "
+                alternatives = db.execute(query + "registration_key(record_key) = ? LIMIT 2",
+                                          (registration_key(address),)).fetchall()
+                if not alternatives and address.isascii() and address.isdecimal():
+                    alternatives = db.execute(query + "compact(record_key) = ? LIMIT 2", (address,)).fetchall()
                 row = alternatives[0] if len(alternatives) == 1 else None
                 if len(alternatives) > 1:
-                    resolved[address] = (None, "Mais de uma ficha corresponde à matrícula sem pontuação.")
+                    resolved[address] = (None, "Mais de uma ficha corresponde à matrícula informada.")
             resolved.setdefault(address, (row, "Matrícula não encontrada."))
         row, failure = resolved[address]
         if row is None:

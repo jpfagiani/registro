@@ -134,7 +134,7 @@ Inativar conserva a ficha, as fotos e as anotações. A ficha continua aparecend
 na busca com a marca Inativo e pode ser reativada. Use Situação na tabela para
 mostrar Todos, Ativos ou Inativos.
 
-A exclusão exige digitar EXCLUIR. Todas as fichas confirmadas e seus dados
+A exclusão exige confirmar em Sim. Use Não para voltar à ficha ou à tabela. Todas as fichas confirmadas e seus dados
 vinculados são removidos em uma única transação. Alterações concorrentes cancelam
 o lote. O histórico de auditoria e backups feitos anteriormente são preservados.
 
@@ -173,3 +173,6 @@ administradores podem editar uma imagem por vez, atualizar seus dados
 e anexar outra foto para substituí-la. Administradores podem excluir
 uma ou mais imagens selecionadas após confirmar a operação. As ações
 de imagem não modificam a ficha nem as outras imagens.
+
+Matrículas numéricas novas recebem pontos de agrupamento. O hífen e o
+dígito final são opcionais. As matrículas já gravadas mantêm seus valores.

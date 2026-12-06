@@ -1090,7 +1090,7 @@ const managementTitle = byId('record-management-title');
 const managementDescription = byId('record-management-description');
 const managementError = byId('record-management-error');
 const managementSubmit = byId('record-management-submit');
-const managementConfirm = byId('record-management-confirm');
+const managementCancel = byId('record-management-cancel');
 const managementActions = {inativar:'Inativar', reativar:'Reativar', excluir:'Excluir'};
 let pendingManagement = null;
 let managementSequence = 0;
@@ -1100,16 +1100,15 @@ async function openRecordManagement(action, key = null) {
  const sequence = ++managementSequence;
  const label = managementActions[action];
  const permanent = action === 'excluir';
- managementForm.reset();
- managementTitle.textContent = permanent ? 'Excluir definitivamente' : label + ' registros';
+ managementTitle.textContent = permanent ? 'Excluir definitivamente?' : label + ' registros';
  managementDescription.textContent = 'Conferindo registros selecionados…';
  managementError.textContent = '';
- byId('record-management-confirm-label').hidden = !permanent;
- managementConfirm.required = permanent;
- managementSubmit.textContent = permanent ? 'Excluir definitivamente' : label;
+ managementSubmit.textContent = permanent ? 'Sim' : label;
+ managementCancel.textContent = permanent ? 'Não' : 'Cancelar';
  managementSubmit.className = permanent ? 'danger-action' : 'primary';
  managementSubmit.disabled = true;
  managementDialog.showModal();
+ if (permanent) managementCancel.focus();
  const selection = key !== null ? {keys:[key]} : {
   filters:tableFilters(), [excelAll ? 'excluded' : 'keys']:[...excelKeys]
  };
@@ -1133,7 +1132,7 @@ async function openRecordManagement(action, key = null) {
 byId('selection-inactivate').onclick = () => openRecordManagement('inativar');
 byId('selection-reactivate').onclick = () => openRecordManagement('reativar');
 byId('selection-delete').onclick = () => openRecordManagement('excluir');
-byId('record-management-cancel').onclick = () => managementDialog.close();
+managementCancel.onclick = () => managementDialog.close();
 managementForm.onsubmit = async event => {
  event.preventDefault();
  if (!pendingManagement) return;
@@ -1141,7 +1140,7 @@ managementForm.onsubmit = async event => {
  managementSubmit.disabled = true;
  managementError.textContent = '';
  try {
-  const {count} = await api('record-management', {...operation, confirmation:managementConfirm.value.trim()});
+  const {count} = await api('record-management', {...operation, confirmation:operation.action === 'excluir'});
   managementDialog.close();
   if (profile.open) profile.close();
   resetExcelSelection();
@@ -1203,6 +1202,31 @@ function collectIncidents() {
  )).filter(row => Object.values(row).some(Boolean));
 }
 addIncidentButton.onclick = () => appendIncident({}, true);
+const registrationInput = form.elements.namedItem('matricula');
+function formatRegistration(value, keepDash = false) {
+ const trimmed = value.trim();
+ const match = /^([0-9][0-9. ]*)(?:-([0-9]*))?$/.exec(trimmed);
+ if (!match) return trimmed;
+ const base = match[1].replace(/[. ]/g, '').replace(/\B(?=([0-9]{3})+(?![0-9]))/g, '.');
+ return base + (match[2] || (keepDash && trimmed.endsWith('-')) ? '-' + (match[2] || '') : '');
+}
+registrationInput.addEventListener('input', () => {
+ if (registrationInput.readOnly) return;
+ const value = registrationInput.value;
+ const formatted = formatRegistration(value, true);
+ if (formatted === value) return;
+ const typed = value.slice(0, registrationInput.selectionStart).replace(/[^0-9-]/g, '').length;
+ let cursor = 0, seen = 0;
+ while (cursor < formatted.length && seen < typed) {
+  if (/[0-9-]/.test(formatted[cursor])) seen++;
+  cursor++;
+ }
+ registrationInput.value = formatted;
+ registrationInput.setSelectionRange(cursor, cursor);
+});
+registrationInput.addEventListener('blur', () => {
+ if (!registrationInput.readOnly) registrationInput.value = formatRegistration(registrationInput.value);
+});
 let editing = null;
 let editFromLookup = false;
 function openEditor(row = null, fromLookup = false) {
