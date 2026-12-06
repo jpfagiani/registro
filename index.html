@@ -280,6 +280,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 #editor-legacy-incidents label{margin-top:8px}
 @media(max-width:720px){#editor .editor-incident-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:460px){#editor .editor-incident-grid{grid-template-columns:minmax(0,1fr)}}
+#photo-import-review{max-height:34vh;overflow:auto;overflow-wrap:anywhere;padding-inline-start:22px}
+#photo-import-review li+li{margin-top:5px}
+#photo-import-replace-label{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+#photo-import-replace{width:17px;height:17px;min-height:0;margin:0;padding:0}
+@media(min-width:1000px){.home-tools{grid-template-columns:repeat(5,minmax(0,1fr))}}
 </style>
 </head>
 <body>
@@ -310,7 +315,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
  </form>
  </div><div class="home-tools" aria-label="Cadastro e exportação">
  <button id="home-new" class="primary"><span class="action-icon" aria-hidden="true">+</span><span class="action-title">Novo registro</span></button>
- <button id="home-import"><span class="action-icon" aria-hidden="true">↑</span><span class="action-title">Importar Excel</span></button><button id="home-excel"><span class="action-icon" aria-hidden="true">↓</span><span class="action-title">Exportar Excel</span></button>
+ <button id="home-import"><span class="action-icon" aria-hidden="true">↑</span><span class="action-title">Importar Excel</span></button><button id="home-import-photos"><span class="action-icon" aria-hidden="true">↑</span><span class="action-title">Importar fotos</span></button><button id="home-excel"><span class="action-icon" aria-hidden="true">↓</span><span class="action-title">Exportar Excel</span></button>
  <button id="home-pdf"><span class="action-icon" aria-hidden="true">▤</span><span class="action-title">Relatório em PDF</span></button>
 </div>
 <p class="muted">Os registros são compartilhados entre os usuários autorizados.</p><p id="home-status" class="muted" role="status" hidden></p>
@@ -320,7 +325,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 </section>
 <section id="management" hidden aria-label="Todos os registros">
 <button id="back-home">Voltar à busca</button>
-<section class="intro"><div><h1>Registro de Pessoas Privadas de Liberdade</h1><p>Consulte registros de custódia, observações e ocorrências disciplinares.</p></div><div class="actions"><button id="table-import">Importar Excel</button><button class="primary" id="new">+ Novo registro</button></div></section>
+<section class="intro"><div><h1>Registro de Pessoas Privadas de Liberdade</h1><p>Consulte registros de custódia, observações e ocorrências disciplinares.</p></div><div class="actions"><button id="table-import">Importar Excel</button><button id="table-import-photos">Importar fotos</button><button class="primary" id="new">+ Novo registro</button></div></section>
 <p id="status" class="table-status" role="status" hidden></p><section class="panel" aria-label="Consulta de registros">
 <div class="toolbar">
 <label>Busca<input id="search" type="search" placeholder="Nome, matrícula, vulgo ou função"></label>
@@ -455,6 +460,17 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
  </form>
 </dialog>
 <dialog id="details" aria-labelledby="details-title"><h2 id="details-title">Faltas disciplinares</h2><p id="detail-name"></p><div id="detail-text"></div><form method="dialog"><button id="detail-back">Voltar</button></form></dialog>
+<dialog id="photo-import-dialog" aria-labelledby="photo-import-title">
+ <h2 id="photo-import-title">Importar fotos por matrícula</h2>
+ <p>Envie um ZIP. Use <strong>123456#.jpg</strong> para a foto principal e <strong>123456#1.jpg</strong>, <strong>123456#2.png</strong> para tatuagens.</p>
+ <form id="photo-import-form">
+  <label>Arquivo ZIP<input id="photo-import-file" type="file" accept=".zip,application/zip" required></label>
+  <p id="photo-import-status" role="status"></p>
+  <ul id="photo-import-review" hidden></ul>
+  <label id="photo-import-replace-label" hidden><input id="photo-import-replace" type="checkbox"> Substituir as fotos principais indicadas na prévia</label>
+  <div class="actions"><button type="submit" id="photo-import-preview">Conferir ZIP</button><button type="button" class="primary" id="photo-import-commit" disabled>Importar fotos</button><button type="button" id="photo-import-close">Fechar</button></div>
+ </form>
+</dialog>
 <dialog id="import-dialog" aria-labelledby="import-title">
 <h2 id="import-title">Importar planilha do Excel</h2>
 <p>Use a primeira aba e coloque os cabeçalhos na primeira linha. Nome, Matrícula e Localização são obrigatórios. Formate a matrícula como texto para preservar zeros iniciais.</p>
@@ -523,7 +539,9 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
  <h2 id="classify-title">Classificar tatuagem</h2>
  <form id="classify-form">
   <div class="fields"><label>Origem<select name="phase" required><option value="">Selecione</option><option value="inclusao">Tatuagens</option><option value="unidade">Tatuagens Posteriores</option></select></label>
-  <label>Data da observação, se conhecida<input name="observed_on" type="date"></label></div>
+  <label>Data da observação, se conhecida<input name="observed_on" type="date"></label>
+  <label class="wide">Localização no corpo<input name="location" maxlength="300"></label>
+  <label class="wide">Descrição<textarea name="description" maxlength="1000"></textarea></label></div>
   <p id="classify-error" role="alert"></p>
   <div class="actions"><button class="primary">Salvar classificação</button><button id="classify-cancel" type="button">Cancelar</button></div>
  </form>

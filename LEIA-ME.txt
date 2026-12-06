@@ -147,3 +147,18 @@ as faltas e clique em Remover. A remoção só é gravada ao salvar a ficha. As 
 em texto ficam em Faltas cadastradas em texto e ainda aparecem na consulta.
 No Excel e CSV, a coluna Faltas disciplinares estruturadas é usada para
 reimportar esses campos. O PDF apresenta as faltas em texto legível.
+
+## Importar fotos por matrícula
+
+Em Importar fotos, selecione um ZIP e clique em Conferir ZIP. Use matrícula#
+para a foto principal, como 123456#.jpg, e matrícula#número para fotos de
+tatuagem, como 123456#1.jpg e 123456#2.png. O hífen da matrícula pode ser
+mantido, por exemplo 123456-7#1.jpg. Para números sem pontuação, o sistema
+tenta primeiro a matrícula exata e só usa a versão compacta se houver um
+único resultado.
+
+Aceita JPEG, PNG e WebP, até 8 MB por imagem. Divida lotes em ZIPs de até 23 MB,
+com até 80 arquivos e 40 MB somados após descompactar. Confira o destino de cada
+imagem. Fotos principais existentes são preservadas, salvo se a opção de
+substituição for marcada e você confirmar a importação. Imagens de tatuagem
+entram sem origem informada e podem ser classificadas na ficha.

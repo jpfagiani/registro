@@ -57,7 +57,7 @@ async function api(path, payload) {
  return data;
 }
 const roleLabel = role => ({admin:'Administrador', editor:'Editor', consulta:'Consulta'})[role];
-const recordControls = ['home-new','home-import','home-excel','home-pdf','table-import','new','table-export','profile-edit','profile-export','profile-print'];
+const recordControls = ['home-new','home-import','home-import-photos','home-excel','home-pdf','table-import','table-import-photos','new','table-export','profile-edit','profile-export','profile-print'];
 function applyRole() {
  const isAdmin = account?.role === 'admin';
  byId('manage-users').hidden = byId('backup-open').hidden = byId('selection-management').hidden = !isAdmin;
@@ -641,6 +641,98 @@ function openImport() {
  importDialog.showModal();
 }
 byId('home-import').onclick = byId('table-import').onclick = openImport;
+
+const photoImportDialog = byId('photo-import-dialog');
+const photoImportForm = byId('photo-import-form');
+const photoImportFile = byId('photo-import-file');
+const photoImportStatus = byId('photo-import-status');
+const photoImportReview = byId('photo-import-review');
+const photoImportPreview = byId('photo-import-preview');
+const photoImportCommit = byId('photo-import-commit');
+const photoImportReplace = byId('photo-import-replace');
+const photoImportClose = byId('photo-import-close');
+let photoImportPlan = null;
+let photoImportBusy = false;
+function resetPhotoImport() {
+ photoImportPlan = null;
+ photoImportReview.hidden = true;
+ photoImportReview.replaceChildren();
+ photoImportStatus.textContent = '';
+ byId('photo-import-replace-label').hidden = true;
+ photoImportReplace.checked = false;
+ photoImportCommit.disabled = true;
+}
+function setPhotoImportBusy(busy) {
+ photoImportBusy = busy;
+ for (const element of [photoImportFile, photoImportPreview, photoImportReplace, photoImportClose]) element.disabled = busy;
+ const hasNew = photoImportPlan?.items.some(item => item.status === 'novo');
+ const hasReplacement = photoImportPlan?.items.some(item => item.status === 'substituir');
+ photoImportCommit.disabled = busy || !(hasNew || (photoImportReplace.checked && hasReplacement));
+}
+function openPhotoImport() {
+ photoImportForm.reset();
+ resetPhotoImport();
+ photoImportDialog.showModal();
+}
+byId('home-import-photos').onclick = byId('table-import-photos').onclick = openPhotoImport;
+photoImportClose.onclick = () => photoImportDialog.close();
+photoImportDialog.addEventListener('cancel', event => { if (photoImportBusy) event.preventDefault(); });
+photoImportDialog.addEventListener('close', () => { photoImportForm.reset(); resetPhotoImport(); });
+photoImportFile.onchange = resetPhotoImport;
+photoImportReplace.onchange = () => setPhotoImportBusy(false);
+function photoZipPayload(mode) {
+ const data = new FormData();
+ data.set('zip', photoImportFile.files[0]);
+ data.set('mode', mode);
+ return data;
+}
+photoImportForm.onsubmit = async event => {
+ event.preventDefault();
+ if (photoImportBusy || !photoImportFile.files[0]) return;
+ resetPhotoImport();
+ if (photoImportFile.files[0].size > 23 * 1024 * 1024) {
+  photoImportStatus.textContent = 'Divida o lote em arquivos ZIP de até 23 MB.';
+  return;
+ }
+ const data = photoZipPayload('preview');
+ setPhotoImportBusy(true);
+ photoImportStatus.textContent = 'Conferindo arquivos e matrículas…';
+ try {
+  photoImportPlan = await api('photos/import-zip', data);
+  const rows = photoImportPlan.items;
+  fillList('photo-import-review', rows.map(item => {
+   const category = item.categoria === 'principal' ? 'foto principal' : 'tatuagem pendente';
+   const target = item.nome ? ' · ' + item.nome + ' · ' + category : '';
+   const status = item.motivo || (item.status === 'substituir' ? 'Foto principal já cadastrada.' : 'Pronta para importar.');
+   return item.arquivo + target + ' · ' + status;
+  }));
+  photoImportReview.hidden = false;
+  byId('photo-import-replace-label').hidden = !rows.some(item => item.status === 'substituir');
+  const ready = rows.filter(item => item.status === 'novo').length;
+  photoImportStatus.textContent = rows.length + ' arquivo(s) conferido(s) · ' + ready + ' novo(s).';
+ } catch (error) {
+  if (photoImportDialog.open) photoImportStatus.textContent = error.message;
+ } finally { setPhotoImportBusy(false); }
+};
+photoImportCommit.onclick = async () => {
+ if (photoImportBusy || !photoImportPlan) return;
+ const data = photoZipPayload('commit');
+ data.set('plan', photoImportPlan.plan);
+ if (photoImportReplace.checked) data.set('replace', '1');
+ setPhotoImportBusy(true);
+ photoImportStatus.textContent = 'Importando fotos…';
+ try {
+  const result = await api('photos/import-zip', data);
+  resetPhotoImport();
+  photoImportStatus.textContent = result.imported + ' foto(s) importada(s) · ' + result.ignored + ' arquivo(s) ignorado(s).';
+ } catch (error) {
+  if (photoImportDialog.open) {
+   if (error.status === 409) resetPhotoImport();
+   photoImportStatus.textContent = error.message;
+  }
+ } finally { setPhotoImportBusy(false); }
+};
+
 function downloadWorkbook(rows, filename) {
  const workbook = XLSX.utils.book_new();
  const sheet = XLSX.utils.aoa_to_sheet([Object.values(columnLabels), ...rows.map(row => Object.keys(columnLabels).map(field => String(row[field] ?? '')))]);
@@ -1150,6 +1242,8 @@ byId('note-cancel').onclick = () => noteDialog.close();
 function openClassification(item) {
  classification = item;
  classifyForm.reset();
+ classifyForm.elements.namedItem('location').value = item.location || '';
+ classifyForm.elements.namedItem('description').value = item.description || '';
  byId('classify-error').textContent = '';
  classifyDialog.showModal();
 }

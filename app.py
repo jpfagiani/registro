@@ -12,6 +12,9 @@ import sqlite3
 import sys
 import time
 import unicodedata
+import zlib
+from collections import Counter
+from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_STORED, ZipFile
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryFile
@@ -275,7 +278,7 @@ def authorize():
     if not request.path.startswith("/api/"):
         return
     if request.method not in ("GET", "HEAD", "OPTIONS"):
-        is_upload = request.path in ("/api/photos", "/api/backup/restore") and request.mimetype == "multipart/form-data"
+        is_upload = request.path in ("/api/photos", "/api/photos/import-zip", "/api/backup/restore") and request.mimetype == "multipart/form-data"
         if request.headers.get("X-Painel-Request") != "1" or not (request.is_json or is_upload):
             abort(403, "Solicitação inválida.")
     if request.path == "/api/login" and request.method == "POST":
@@ -758,7 +761,10 @@ def import_records():
 def normalize_photo(upload):
     if upload is None:
         abort(400, "Selecione uma foto.")
-    raw = upload.stream.read(PHOTO_LIMIT + 1)
+    return normalize_photo_bytes(upload.stream.read(PHOTO_LIMIT + 1))
+
+
+def normalize_photo_bytes(raw):
     if len(raw) > PHOTO_LIMIT:
         abort(413, "A foto deve ter até 8 MB.")
     try:
@@ -772,6 +778,135 @@ def normalize_photo(upload):
             return output.getvalue()
     except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError):
         abort(400, "Use uma foto válida em JPEG, PNG ou WebP.")
+
+
+PHOTO_ZIP_NAME = re.compile(r"([^#]{1,64})#([1-9][0-9]{0,5})?\.(?:jpe?g|png|webp)", re.IGNORECASE)
+
+
+def photos_from_zip(upload):
+    if upload is None:
+        abort(400, "Selecione um arquivo ZIP.")
+    try:
+        with ZipFile(upload.stream) as archive:
+            files = [entry for entry in archive.infolist() if not entry.is_dir()]
+            if len(files) > 80 or sum(entry.file_size for entry in files) > 40 * 1024 * 1024:
+                abort(413, "Divida o lote em ZIPs de até 80 arquivos e 40 MB descompactados.")
+            candidates = []
+            for entry in files:
+                name = entry.filename.replace(chr(92), "/").rsplit("/", 1)[-1]
+                result = {"arquivo": name[:180], "status": "ignorado"}
+                match = PHOTO_ZIP_NAME.fullmatch(name)
+                if not match:
+                    result["motivo"] = "Nome fora do padrão matrícula# ou matrícula#número."
+                elif entry.flag_bits & 1 or entry.compress_type not in (ZIP_STORED, ZIP_DEFLATED):
+                    result["motivo"] = "Arquivo criptografado ou compactação incompatível."
+                elif entry.file_size > PHOTO_LIMIT:
+                    result["motivo"] = "A imagem deve ter até 8 MB."
+                else:
+                    try:
+                        with archive.open(entry) as source:
+                            result["image"] = normalize_photo_bytes(source.read(PHOTO_LIMIT + 1))
+                        result["matricula"] = match[1].strip()
+                        result["indice"] = match[2] or ""
+                    except HTTPException as error:
+                        result["motivo"] = error.description
+                    except (BadZipFile, RuntimeError, OSError, ValueError, zlib.error):
+                        result["motivo"] = "Imagem danificada no ZIP."
+                candidates.append(result)
+            if not candidates:
+                abort(400, "O ZIP não contém arquivos.")
+            return candidates
+    except (BadZipFile, OSError, ValueError):
+        abort(400, "O arquivo ZIP é inválido ou está danificado.")
+
+
+def plan_photo_import(db, candidates):
+    resolved = {}
+    for item in candidates:
+        if "image" not in item:
+            continue
+        address = item["matricula"]
+        if address not in resolved:
+            row = db.execute("SELECT record_key, json_extract(payload, '$.nome') FROM records "
+                             "WHERE record_key = ?", (record_key(address),)).fetchone()
+            if row is None and address.isascii() and address.isdecimal():
+                alternatives = db.execute("SELECT record_key, json_extract(payload, '$.nome') FROM records "
+                                          "WHERE compact(record_key) = ? LIMIT 2", (address,)).fetchall()
+                row = alternatives[0] if len(alternatives) == 1 else None
+                if len(alternatives) > 1:
+                    resolved[address] = (None, "Mais de uma ficha corresponde à matrícula sem pontuação.")
+            resolved.setdefault(address, (row, "Matrícula não encontrada."))
+        row, failure = resolved[address]
+        if row is None:
+            item["motivo"] = failure
+            continue
+        item["key"], item["nome"] = row
+        item["categoria"] = "tatuagem" if item["indice"] else "principal"
+    counts = Counter((item["key"], item["indice"]) for item in candidates if "key" in item)
+    seen_tattoos = set()
+    for item in candidates:
+        if "key" not in item:
+            continue
+        key, category, image = item["key"], item["categoria"], item["image"]
+        if counts[key, item["indice"]] > 1:
+            item["motivo"] = "Há mais de um arquivo para a mesma matrícula e posição."
+            continue
+        previous = db.execute("SELECT id, image FROM photos WHERE record_key = ? AND category = ? "
+                              "AND (category = 'principal' OR image = ?) LIMIT 1",
+                              (key, category, image)).fetchone()
+        item["previous"] = previous["id"] if previous else None
+        signature = key, hashlib.sha256(image).digest()
+        if previous and image == previous["image"]:
+            item["motivo"] = "Imagem já cadastrada."
+        elif category == "tatuagem" and signature in seen_tattoos:
+            item["motivo"] = "Imagem repetida no ZIP para a mesma ficha."
+        else:
+            item["status"] = "substituir" if previous else "novo"
+            if category == "tatuagem":
+                seen_tattoos.add(signature)
+    fingerprint = []
+    for item in candidates:
+        row = {key: value for key, value in item.items() if key != "image"}
+        if "image" in item:
+            row["sha256"] = hashlib.sha256(item["image"]).hexdigest()
+        fingerprint.append(row)
+    digest = token_hash(json.dumps(fingerprint, sort_keys=True, ensure_ascii=False))
+    return digest
+
+
+@app.post("/api/photos/import-zip")
+def import_photo_zip():
+    contributor()
+    mode = request.form.get("mode", "preview")
+    if mode not in ("preview", "commit"):
+        abort(400, "Etapa de importação inválida.")
+    candidates = photos_from_zip(request.files.get("zip"))
+    with database() as db:
+        db.execute("BEGIN IMMEDIATE" if mode == "commit" else "BEGIN")
+        digest = plan_photo_import(db, candidates)
+        if mode == "preview":
+            public_fields = ("arquivo", "matricula", "nome", "categoria", "status", "motivo")
+            return jsonify(plan=digest, items=[{key: item[key] for key in public_fields if key in item}
+                                              for item in candidates])
+        if request.form.get("plan") != digest:
+            abort(409, "O ZIP ou os destinos mudaram. Gere a prévia novamente.")
+        replace = request.form.get("replace") == "1"
+        total = 0
+        for item in candidates:
+            if item["status"] not in ("novo", "substituir") or (item["status"] == "substituir" and not replace):
+                continue
+            key, category, image = item["key"], item["categoria"], item["image"]
+            if item["status"] == "substituir":
+                db.execute("DELETE FROM photos WHERE id = ?", (item["previous"],))
+            if category == "tatuagem" and db.execute(
+                "SELECT 1 FROM photos WHERE record_key = ? AND category = 'tatuagem' AND image = ?", (key, image)
+            ).fetchone():
+                continue
+            db.execute("INSERT INTO photos(record_key, category, location, description, image) VALUES (?, ?, '', '', ?)",
+                       (key, category, image))
+            audit(db, "photo.imported", key + ":" + category)
+            total += 1
+    return jsonify(imported=total, ignored=len(candidates) - total)
 
 
 @app.route("/api/photos", methods=["GET", "POST"])
@@ -834,11 +969,17 @@ def classify_tattoo():
     if phase not in ("inclusao", "unidade") or type(photo_id) is not int or not 1 <= photo_id < 2**63:
         abort(400, "Informe uma classificação válida.")
     observed_on = event_date(obj["observed_on"]) if obj.get("observed_on") else None
+    location, description = obj.get("location"), obj.get("description")
+    if any(value is not None and (not isinstance(value, str) or len(value) > limit)
+           for value, limit in ((location, 300), (description, 1000))):
+        abort(400, "Localização ou descrição inválida.")
     with database() as db:
         result = db.execute(
-            "UPDATE photos SET tattoo_phase = ?, observed_on = ? "
+            "UPDATE photos SET tattoo_phase = ?, observed_on = ?, location = COALESCE(?, location), "
+            "description = COALESCE(?, description) "
             "WHERE id = ? AND category = 'tatuagem' AND tattoo_phase IS NULL",
-            (phase, observed_on, photo_id),
+            (phase, observed_on, location.strip() if location is not None else None,
+             description.strip() if description is not None else None, photo_id),
         )
         if not result.rowcount:
             abort(409, "Esta tatuagem já foi classificada ou não está disponível.")
