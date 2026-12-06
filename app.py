@@ -582,8 +582,8 @@ def export_records():
     if "key" in args:
         where, values = " WHERE record_key = ?", [args["key"]]
     if keys is not None or excluded is not None:
-        if args["format"] != "xlsx" or "key" in args:
-            abort(400, "A seleção se aplica à exportação em Excel.")
+        if "key" in args:
+            abort(400, "Escolha uma ficha individual ou uma seleção de fichas.")
         condition = "record_key IN (SELECT value FROM json_each(?))"
         if excluded is not None:
             condition = "NOT (" + condition + ")"

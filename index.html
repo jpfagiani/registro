@@ -433,11 +433,11 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 </dialog>
 <dialog id="table-export-dialog" aria-labelledby="table-export-title">
  <h2 id="table-export-title">Exportar registros</h2>
- <p>PDF e CSV usam os filtros atuais. O Excel exporta as fichas marcadas.</p>
+ <p>PDF, Excel e CSV exportam somente as fichas marcadas na tabela.</p>
  <div class="actions">
-  <button type="button" id="table-export-pdf">PDF</button>
+  <button type="button" id="table-export-pdf" disabled>PDF</button>
   <button type="button" id="table-excel" disabled>Excel</button>
-  <button type="button" id="table-export-csv">CSV</button>
+  <button type="button" id="table-export-csv" disabled>CSV</button>
   <form method="dialog"><button>Voltar</button></form>
  </div>
 </dialog>

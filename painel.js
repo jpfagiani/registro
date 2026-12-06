@@ -931,7 +931,9 @@ function updateExcelSelection() {
  excelCheck.checked = excelTotal > 0 && count === excelTotal;
  excelCheck.indeterminate = count > 0 && count < excelTotal;
  excelCheck.disabled = excelTotal === 0;
- byId('table-excel').disabled = count === 0;
+ for (const id of ['table-excel','table-export-pdf','table-export-csv']) {
+  byId(id).disabled = count === 0;
+ }
  byId('excel-count').textContent = count + ' registro(s) selecionado(s)';
  byId('selection-inactivate').disabled = count === 0 || stateFilter.value === 'inativo';
  byId('selection-reactivate').disabled = count === 0 || stateFilter.value === 'ativo';
@@ -1189,10 +1191,11 @@ byId('home-pdf').onclick = () => exportRecords('pdf',{},'Todos os registros');
 const tableExportDialog = byId('table-export-dialog');
 byId('table-export').onclick = () => tableExportDialog.showModal();
 function exportTable(format) {
- const filters = tableFilters();
- if (format === 'xlsx') filters[excelAll ? 'excluded' : 'keys'] = [...excelKeys];
+ const count = excelAll ? excelTotal - excelKeys.size : excelKeys.size;
+ if (count <= 0) return;
+ const filters = {...tableFilters(), [excelAll ? 'excluded' : 'keys']:[...excelKeys]};
  tableExportDialog.close();
- exportRecords(format, filters, format === 'xlsx' ? 'Registros selecionados' : 'Resultados da tabela');
+ exportRecords(format, filters, 'Registros selecionados');
 }
 byId('table-excel').onclick = () => exportTable('xlsx');
 byId('table-export-pdf').onclick = () => exportTable('pdf');

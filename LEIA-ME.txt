@@ -54,7 +54,7 @@ Use Tatuagens na inclusão para observações feitas na entrada e Tatuagens feit
 
 Use Histórico de informações para acrescentar anotações datadas sem substituir as anteriores. A ficha mostra as datas de criação e atualização que estiverem disponíveis. Os históricos novos ficam na ficha e no backup SQLite. As exportações tabulares continuam usando os campos da ficha.
 
-## Exportar fichas selecionadas para Excel
+## Exportar fichas selecionadas para PDF, Excel ou CSV
 
 Na tabela, marque as fichas que deseja exportar ou use Selecionar tudo para abranger todas as páginas do filtro atual. É possível desmarcar fichas específicas depois. Mudar a pesquisa ou os filtros limpa a seleção.
 
